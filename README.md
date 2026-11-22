@@ -52,9 +52,11 @@ WGate 是一个 **HarmonyOS（鸿蒙）上的 WireGuard 客户端**。它的用�
 
 ## 安装
 
-目前**没有上架华为应用市场**，需要自己装。
+**已在华为应用市场上架**：[WGate（维门）](https://appgallery.huawei.com/app/detail?id=com.wgate.app&channelId=SHARE&source=appshare)，在应用市场里搜索「WGate」或「维门」也能找到。
 
-**方式一：用 DevEco Studio 装到自己的设备上（推荐）**
+也可以自己装：
+
+**方式一：用 DevEco Studio 装到自己的设备上**
 
 1. 装 [DevEco Studio](https://developer.huawei.com/consumer/cn/deveco-studio/)（需要 6.0 及以上，自带 API 26 SDK）。
 2. `File → Open` 打开本工程根目录。
@@ -80,7 +82,7 @@ hdc install -r wgate.hap
 
 ## 常见问题
 
-**为什么装不上？** 鸿蒙要求 VPN 类应用必须签名，未签名的包会被系统拒绝。用 DevEco Studio 的自动签名最省事。
+**为什么装不上？** 先在华为应用市场里搜索「WGate」或「维门」直接安装。自己装的包必须签名：鸿蒙要求 VPN 类应用必须签名，未签名的包会被系统拒绝，用 DevEco Studio 的自动签名最省事。
 
 **会不会上传我的配置？** 不会。我们这边没有服务端，没有账号，构建里也没有接广告、崩溃上报或统计 SDK。
 
