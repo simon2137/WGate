@@ -563,6 +563,34 @@ Installing needs an explicit VPN consent: the first
 a dedicated VPN service process, which is what keeps the tunnel alive when the
 UI goes to the background.
 
+### Packaging a release
+
+The version lives in `AppScope/app.json5` and nowhere else: `versionName` is the
+dotted one, `versionCode` is the same number with three digits per part — 1.0.6
+is `1000006`. A release is two commands, run from the repository root:
+
+```powershell
+devecocli build --build-mode release --assemble-type assembleApp   # unsigned .app
+powershell -ExecutionPolicy Bypass -File signing\sign-package.ps1  # signs the hap and the app, verifies both
+```
+
+The signed pack lands in `build/outputs/default/wg-default-signed.app`, and the
+package that ships is copied from it to `dist/`:
+
+| File in `dist/` | What it is |
+| --- | --- |
+| `wgate.hap` | the `entry-default.hap` carried by the signed pack — the same bytes, so the standalone hap and the store pack can never disagree |
+| `wgate.app` | the signed App Pack, what the store uploads |
+| `WGate-<version>-signed-<date>.hap` / `.app` | the dated archive of the same two files, which is what the earlier releases in `dist/` are called |
+
+`dist/` is not committed (see `.gitignore`); the fixed pair is always the newest
+build, the dated pair is what a release keeps. Never publish a package that has
+not come out of `sign-package.ps1`: the installer refuses an unsigned or
+debug-signed hap (`9568322 signature verification failed due to not trusted app
+source`), and a build signed with different material cannot replace an installed
+one of the same bundle (`9568332 install sign info inconsistent`) until that app
+is removed.
+
 ### A tunnel that dies while the app is away
 
 "Connected" has to survive the phone deciding to reclaim background work, and on
