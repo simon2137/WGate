@@ -67,7 +67,7 @@ WGate 是一个 **HarmonyOS（鸿蒙）上的 WireGuard 客户端**。它的用�
 **方式二：装现成的安装包**
 
 ```powershell
-hdc install -r wgate.hap
+hdc install -r dist\WGate-<版本>-signed-<日期>.hap     # 例如 WGate-1.0.6-signed-2026-12-01.hap
 ```
 
 前提是这个 `.hap` 已经用**你自己的**签名证书签过。仓库里不附带签名文件，未签名的包系统会直接拒绝安装。
