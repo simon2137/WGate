@@ -4,6 +4,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { WgTunnel } from '../model/Tunnel';
 import { TunnelStore } from './TunnelStore';
+import { KeepAlive } from './KeepAlive';
 import { withTimeout, isTimeout } from '../util/Async';
 import { Diag } from '../util/Diag';
 
@@ -33,6 +34,11 @@ export async function startTunnel(tunnel: WgTunnel): Promise<string> {
   try {
     await withTimeout(vpnExtension.startVpnExtensionAbility(want(tunnel)), START_TIMEOUT_MS, 'start');
     Diag.write('startVpnExtensionAbility returned, the extension should be up');
+    // A desktop keeps this process scheduled for as long as the tunnel is
+    // wanted, and the request is the first moment that is true. Asking here
+    // rather than in onBackground covers the close-to-tray path, which never
+    // calls onBackground at all (see service/KeepAlive.ets).
+    KeepAlive.reconcile();
     return '';
   } catch (err) {
     const e = err as BusinessError;
@@ -58,6 +64,9 @@ export async function stopTunnel(tunnel: WgTunnel, reason: string): Promise<void
     hilog.warn(DOMAIN, TAG, `stop failed: ${e.code} ${e.message}`);
   }
   TunnelStore.setActive('');
+  // Nothing is wanted any more, so the desktop gives the continuous task back
+  // instead of keeping the process (and its tray) scheduled for nothing.
+  KeepAlive.reconcile();
 }
 
 /**

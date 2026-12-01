@@ -11,6 +11,7 @@ import { SettingsStore } from '../service/SettingsStore';
 import { schemeFor, resolveTheme, followSystemAppearance } from '../theme/Theme';
 import { Diag } from '../util/Diag';
 import { publishedTunnelId } from '../service/EngineStatus';
+import { BridgeStatus, StatusBridge } from '../util/StatusBridge';
 import { KeepAlive } from '../service/KeepAlive';
 import { TunnelGuard } from '../service/TunnelGuard';
 import { PcTray } from '../service/PcTray';
@@ -24,6 +25,42 @@ const ACTION_TOGGLE: string = 'com.wgate.app.action.TOGGLE_TUNNEL';
 const EXT_ABILITY: string = 'WgVpnExtAbility';
 /** The method name the desktop card's "call" action asks for (see form/WgCard.ets). */
 const CARD_TOGGLE: string = 'cardToggle';
+/**
+ * How often this process says it is still running.
+ *
+ * A minute is short enough that a tunnel that died a minute ago is bracketed by
+ * two heartbeats, and long enough that a day of it stays inside the trace's
+ * rolling window.
+ */
+const HEARTBEAT_MS: number = 60000;
+
+/** The want's action in words: an empty one is what a launcher or a card sends. */
+function actionName(action: string | undefined): string {
+  if (action === undefined || action.length === 0) {
+    return 'none';
+  }
+  return action;
+}
+
+/** The window stage states, in words the trace can be read in. */
+function stageEventName(event: window.WindowStageEventType): string {
+  switch (event) {
+    case window.WindowStageEventType.SHOWN:
+      return 'shown';
+    case window.WindowStageEventType.ACTIVE:
+      return 'active';
+    case window.WindowStageEventType.INACTIVE:
+      return 'inactive';
+    case window.WindowStageEventType.HIDDEN:
+      return 'hidden';
+    case window.WindowStageEventType.RESUMED:
+      return 'resumed';
+    case window.WindowStageEventType.PAUSED:
+      return 'paused';
+    default:
+      return `event ${event}`;
+  }
+}
 
 /**
  * What a callee handler has to hand back. The card's call action is a one-way
@@ -62,12 +99,20 @@ export default class EntryAbility extends UIAbility {
    * parked here until onWindowStageCreate has loaded Home.
    */
   private pendingCardEdit: string = '';
+  /** The once-a-minute "this process is still scheduled" timer, -1 before start. */
+  private heartbeat: number = -1;
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(0x0000, TAG, 'EntryAbility onCreate');
-    Diag.write(`app: created for ${want.action === undefined ? 'no action' : want.action}`);
-    TunnelStore.init(this.context);
+    // The trace has to know its directory before the first line goes in: this
+    // write used to come before Diag.init and was dropped, so a cold launch --
+    // the one an exported trace is read for -- never said it had happened.
     Diag.init(this.context);
+    Diag.write(`app: created for ${actionName(want.action)}`);
+    TunnelStore.init(this.context);
+    // The desktop continuous task needs a UIAbilityContext and the pages that
+    // start a tunnel have none: the one window hands it over here.
+    KeepAlive.attach(this.context);
     // The desktop card's switch runs in this process: a "call" action starts the
     // ability in the background and asks for a method by name, which is how the
     // card flips the tunnel without putting a window in front of the user.
@@ -75,6 +120,11 @@ export default class EntryAbility extends UIAbility {
     // Watches the published snapshot and rebuilds a tunnel the system took away
     // while this process is still schedulable (see service/TunnelGuard.ets).
     TunnelGuard.start();
+    // One line a minute whether or not a tunnel is publishing: without it a
+    // frozen UI process and a quiet one leave the same silence in the trace, and
+    // "was the app still running when the tunnel died" is the one question a
+    // drop report cannot answer (see service/TunnelGuard.ets for the other half).
+    this.startHeartbeat();
     if (this.importTunnel(want)) {
       return;
     }
@@ -86,7 +136,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
-    Diag.write(`app: a new want, action ${want.action === undefined ? 'none' : want.action}`);
+    Diag.write(`app: a new want, action ${actionName(want.action)}`);
     // The window may be minimised (the tray put it aside) or behind other
     // windows; starting the ability again is a request to look at it.
     this.raiseWindow();
@@ -277,6 +327,29 @@ export default class EntryAbility extends UIAbility {
   }
 
   /**
+   * Records what the window does in the trace.
+   *
+   * `windowStageEvent` is the only callback a desktop window reports when it is
+   * put aside: `onBackground` never fires for a close-to-tray, which is why a
+   * trace from a PC drop is missing the "app left the screen" line the phone
+   * case has.
+   */
+  private watchWindowStage(stage: window.WindowStage): void {
+    try {
+      stage.on('windowStageEvent', (event: window.WindowStageEventType) => {
+        Diag.write(`app: window ${stageEventName(event)}`);
+        // The moment the window goes away is the moment the desktop task starts
+        // to matter, and it is also the only signal this path gets: there is no
+        // onBackground for a close-to-tray.
+        KeepAlive.reconcile();
+      });
+    } catch (err) {
+      hilog.warn(0x0000, TAG, 'window stage events unavailable');
+      Diag.write('app: window stage events could not be watched');
+    }
+  }
+
+  /**
    * The title bar's close button, through the window rather than the ability.
    *
    * A desktop app that owns a tray icon stays alive when its window is closed:
@@ -314,6 +387,7 @@ export default class EntryAbility extends UIAbility {
     if (stage === null) {
       return;
     }
+    Diag.write('app: the window was put aside');
     try {
       stage.getMainWindowSync().minimize().catch((e: Error) => {
         hilog.warn(0x0000, TAG, `minimize failed: ${e.message}`);
@@ -328,6 +402,7 @@ export default class EntryAbility extends UIAbility {
     if (stage === null) {
       return;
     }
+    Diag.write('app: the window was brought back');
     try {
       stage.getMainWindowSync().show().catch((e: Error) => {
         hilog.warn(0x0000, TAG, `show failed: ${e.message}`);
@@ -339,13 +414,22 @@ export default class EntryAbility extends UIAbility {
 
   onDestroy(): void {
     hilog.info(0x0000, TAG, 'EntryAbility onDestroy');
+    if (this.heartbeat >= 0) {
+      clearInterval(this.heartbeat);
+      this.heartbeat = -1;
+    }
     // The desktop tray is removed with the ability, not with the window: a PC
     // user closes the window and expects the icon to stay useful.
     PcTray.detach();
+    KeepAlive.detach();
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
     this.stage = windowStage;
+    // What the window does is the app's only "am I still schedulable" signal on a
+    // desktop: there is no onBackground for a window put aside there, so a tunnel
+    // that dies while it is away has nothing in the trace to be lined up against.
+    this.watchWindowStage(windowStage);
     // The close button has to leave the app running on a desktop (see the
     // method); on a phone the callback answers false and nothing changes.
     this.watchCloseButton(windowStage);
@@ -435,6 +519,7 @@ export default class EntryAbility extends UIAbility {
 
   onWindowStageDestroy(): void {
     hilog.info(0x0000, TAG, 'EntryAbility onWindowStageDestroy');
+    Diag.write('app: window stage destroyed');
   }
 
   onForeground(): void {
@@ -442,9 +527,17 @@ export default class EntryAbility extends UIAbility {
     // The window is visible again, so the process does not need the grace
     // period; giving it back keeps the daily quota for the next screen-off.
     KeepAlive.disarm();
-    KeepAlive.releaseContinuous(this.context).catch((err: Error) => {
-      hilog.warn(0x0000, TAG, `continuous task release failed: ${err.message}`);
-    });
+    // The transient grace is a phone budget and goes back the moment the window
+    // is here again. The desktop continuous task is not the same thing: while a
+    // tunnel is up this process has to stay scheduled even with the window on
+    // screen, because the guard that puts a dead tunnel back runs in it. That
+    // task is given back by stopTunnel, or by the heartbeat's reconcile once
+    // nothing is wanted any more.
+    if (TunnelStore.desiredId().length === 0 && TunnelStore.activeId().length === 0) {
+      KeepAlive.releaseContinuous(this.context).catch((err: Error) => {
+        hilog.warn(0x0000, TAG, `continuous task release failed: ${err.message}`);
+      });
+    }
     // A frozen process cannot react to the platform taking the tunnel away, so
     // the first thing a returning window does is check whether the tunnel that
     // should be up still is. Without this the user had to press connect again
@@ -497,6 +590,52 @@ export default class EntryAbility extends UIAbility {
     });
   }
 
+  /**
+   * Starts the unconditional heartbeat of the UI process.
+   *
+   * The guard's own heartbeat only speaks while the snapshot it reads is fresh
+   * (see TunnelGuard.check), so it is silent in exactly the case worth deciding:
+   * the extension is gone and nobody noticed. This one is on a plain timer, so
+   * the gap between two lines is how long the platform kept the process out of
+   * the scheduler -- and a gap that covers the moment the tunnel died is the
+   * answer to "could the app have noticed at all".
+   */
+  private startHeartbeat(): void {
+    if (this.heartbeat >= 0) {
+      return;
+    }
+    this.beat();
+    this.heartbeat = setInterval(() => {
+      this.beat();
+      // Same cadence, same question: a tunnel that is wanted keeps this process
+      // scheduled on a desktop, and a task the platform dropped is taken again.
+      KeepAlive.reconcile();
+    }, HEARTBEAT_MS);
+  }
+
+  /** One line of "where the tunnel state stands", from the copy this process sees. */
+  private beat(): void {
+    try {
+      const snap: BridgeStatus | null = StatusBridge.read();
+      const age: string = snap === null ? 'never' :
+        `${Math.round((Date.now() - snap.updated) / 1000)}s`;
+      Diag.write(`app: heartbeat, bridge ${snap === null ? 'none' : snap.state} ${age} old, ` +
+        `published ${EntryAbility.nameOf(publishedTunnelId())}, ` +
+        `desired ${EntryAbility.nameOf(TunnelStore.desiredId())}`);
+    } catch (err) {
+      // The trace must never be the reason the app fails.
+    }
+  }
+
+  /** A tunnel's name for the trace, or 'none' when the id is empty. */
+  private static nameOf(id: string): string {
+    if (id.length === 0) {
+      return 'none';
+    }
+    const tunnel: WgTunnel | null = TunnelStore.find(id);
+    return tunnel === null ? id : tunnel.name;
+  }
+
   onBackground(): void {
     hilog.info(0x0000, TAG, 'EntryAbility onBackground');
     // The auto-tunnel watcher and the tunnel guard both live in this process and
@@ -509,10 +648,12 @@ export default class EntryAbility extends UIAbility {
     const wanted: boolean = SettingsStore.autoEnabled() || expecting;
     if (wanted && deviceInfo.deviceType === '2in1') {
       // The desktop may hold a continuous task, so the tray and the watcher stay
-      // alive instead of being frozen after three minutes.
-      KeepAlive.holdContinuous(this.context).catch((err: Error) => {
-        hilog.warn(0x0000, TAG, `continuous task failed: ${err.message}`);
-      });
+      // alive instead of being frozen after three minutes. The same task is
+      // already asked for when the tunnel is connected and on every window event
+      // (see service/KeepAlive.ets, reconcile); this is the last of the three
+      // doors into it, and on the desktop it is the one that does not always
+      // open -- a close-to-tray is not an onBackground.
+      KeepAlive.reconcile();
     } else if (wanted) {
       // The phone can only ask for a transient grace, and arm() reads the daily
       // quota first so a spent quota is logged as such instead of failing.

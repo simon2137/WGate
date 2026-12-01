@@ -21,12 +21,16 @@
  *
  * So the phone gets a transient grace, spent sparingly (see `arm()`), while the
  * desktop, where `taskKeeping` is legitimate, keeps a continuous task for as
- * long as a tunnel is up or an auto-tunnel rule is armed.
+ * long as a tunnel is up or wanted -- from the connect, not from the moment the
+ * window goes away, because a desktop close-to-tray goes away without ever
+ * calling `onBackground` (see `reconcile()`).
  */
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { wantAgent, common, WantAgent } from '@kit.AbilityKit';
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { Diag } from '../util/Diag';
+import { TunnelStore } from './TunnelStore';
+import { SettingsStore } from './SettingsStore';
 
 const REASON: string = 'a tunnel is up or waiting to be reconnected while the screen is off';
 const CONTINUOUS_MODES: string[] = ['taskKeeping'];
@@ -41,6 +45,18 @@ export class KeepAlive {
   private static requestId: number = -1;
   private static expiries: number = 0;
   private static continuous: boolean = false;
+  /**
+   * A continuous-task start is in flight.
+   *
+   * `startBackgroundRunning` answers 9800005 ("the application has applied for a
+   * continuous task") to a second call while the first is settling, and the two
+   * entry points -- a window event and `onBackground` -- fire together on the
+   * desktop close path, so without this the trace carried a refusal for a task
+   * that had in fact been granted.
+   */
+  private static acquiring: boolean = false;
+  /** The app's only window, kept so a connect path deep in the pages needs no context. */
+  private static window: common.UIAbilityContext | null = null;
 
   /**
    * Asks for background execution. Called when the window goes to the
@@ -114,9 +130,10 @@ export class KeepAlive {
    * declares it under the ability's `backgroundModes`.
    */
   static async holdContinuous(context: common.UIAbilityContext): Promise<void> {
-    if (KeepAlive.continuous || !isDesktop()) {
+    if (KeepAlive.continuous || KeepAlive.acquiring || !isDesktop()) {
       return;
     }
+    KeepAlive.acquiring = true;
     try {
       const agent: WantAgent = await wantAgent.getWantAgent({
         wants: [{
@@ -132,6 +149,8 @@ export class KeepAlive {
     } catch (err) {
       const e = err as BusinessError;
       Diag.write(`keep-alive: the continuous task was refused (${e.code} ${e.message})`);
+    } finally {
+      KeepAlive.acquiring = false;
     }
   }
 
@@ -153,6 +172,57 @@ export class KeepAlive {
   /** True while the application process is allowed to run in the background. */
   static armed(): boolean {
     return KeepAlive.requestId >= 0;
+  }
+
+  /**
+   * Remembers the window's context.
+   *
+   * The paths that bring a tunnel up (the list, the detail page, the tray menu,
+   * the desktop card) are pages and services with no `UIAbilityContext` to hand
+   * over, and the continuous task needs one. There is exactly one window, so it
+   * is remembered once rather than threaded through every caller.
+   */
+  static attach(context: common.UIAbilityContext): void {
+    KeepAlive.window = context;
+  }
+
+  /** Forgets it again when the ability goes away. */
+  static detach(): void {
+    KeepAlive.window = null;
+  }
+
+  /**
+   * Desktop: keeps the continuous task in step with whether a tunnel is wanted.
+   *
+   * Called when a tunnel has been asked for, when the window reports a lifecycle
+   * change, and once a minute from the ability's heartbeat -- so a task the
+   * platform dropped is picked up again without the user doing anything.
+   *
+   * The rule is the tunnel, not the window. A desktop close-to-tray never calls
+   * `onBackground`, so tying the task to the window meant the one case it exists
+   * for had nothing: the window went away, the process was frozen, and the guard
+   * that should have reconnected the tunnel was frozen with it. A tunnel that is
+   * up or wanted keeps this process scheduled whether or not a window is open,
+   * which is also what a VPN with a tray icon has to do to be trustworthy.
+   */
+  static reconcile(): void {
+    const context: common.UIAbilityContext | null = KeepAlive.window;
+    if (context === null || !isDesktop()) {
+      return;
+    }
+    const wanted: boolean = TunnelStore.desiredId().length > 0 ||
+      TunnelStore.activeId().length > 0 || SettingsStore.autoEnabled();
+    if (wanted) {
+      KeepAlive.holdContinuous(context).catch(() => {
+        // holdContinuous writes a refusal to the trace itself.
+      });
+      return;
+    }
+    if (KeepAlive.continuous) {
+      KeepAlive.releaseContinuous(context).catch(() => {
+        // releaseContinuous writes a failure to the trace itself.
+      });
+    }
   }
 
   /** True while a desktop continuous task is held. */

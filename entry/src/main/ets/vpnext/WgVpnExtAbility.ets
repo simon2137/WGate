@@ -39,6 +39,15 @@ const NO_HANDSHAKE_MS: number = 20000;
 const STUCK_MS: number = 90000;
 /** Minimum spacing between those nudges, so a dead peer is not hammered. */
 const NUDGE_MS: number = 60000;
+/**
+ * How often this process says it is still running, with what the engine sees.
+ *
+ * The engine only writes when it does something -- a rekey every two minutes, or
+ * a failure -- so an idle tunnel and a process the system has taken away look the
+ * same in the trace: nothing. A line twice a minute turns that silence into a
+ * measurable gap, and the gap is what a drop report is read for.
+ */
+const HEARTBEAT_MS: number = 30000;
 
 interface ParsedAddress {
   address: string;
@@ -82,6 +91,8 @@ export default class WgVpnExtAbility extends VpnExtensionAbility {
   private lastNudgeAt: number = 0;
   /** Whether the "no network" state has been written to the trace already. */
   private offlineNoted: boolean = false;
+  /** When the last heartbeat line went in; 0 so a new session says hello at once. */
+  private beatAt: number = 0;
 
   onCreate(want: Want): void {
     hilog.info(DOMAIN, TAG, 'onCreate');
@@ -216,7 +227,7 @@ export default class WgVpnExtAbility extends VpnExtensionAbility {
       // A new socket after a handover has to be protected again.
       this.protectTransportSocket();
       // The UI cannot read this process' engine, so publish a snapshot it can.
-      this.publishStatus(status);
+      const snapshot: BridgeStatus | null = this.publishStatus(status);
       // The engine's own ring buffer lives in this process, so the UI cannot
       // read it; mirror new lines into the trace while we are up.
       this.drainEngineLog();
@@ -233,6 +244,7 @@ export default class WgVpnExtAbility extends VpnExtensionAbility {
         this.handshakeWarned = true;
         Diag.write(`still no handshake after ${NO_HANDSHAKE_MS} ms (state ${status.state})`);
       }
+      this.heartbeat(status, snapshot);
     } catch (e) {
       hilog.warn(DOMAIN, TAG, 'status read failed');
     }
@@ -351,10 +363,10 @@ export default class WgVpnExtAbility extends VpnExtensionAbility {
       });
   }
 
-  private publishStatus(status: EngineStatusWire): void {
+  private publishStatus(status: EngineStatusWire): BridgeStatus | null {
     const tunnel = this.tunnel;
     if (tunnel === null) {
-      return;
+      return null;
     }
     // The engine reports the monotonic clock reading of the last handshake, which
     // the UI cannot compare with Date.now(); publish an age instead.
@@ -387,6 +399,33 @@ export default class WgVpnExtAbility extends VpnExtensionAbility {
     // comes up has to say so, or the card sits on "connecting" until the app is
     // opened. Only a change is pushed -- the counters tick every two seconds.
     this.pushCards(snapshot.state);
+    return snapshot;
+  }
+
+  /**
+   * One line every half minute while this process is scheduled.
+   *
+   * It carries what the engine would otherwise only say when something happens:
+   * the state, how long ago the peer last answered, and the socket generation
+   * (which changes when the engine rebuilds the socket after a network change).
+   * A run of these that stops is a process that stopped being scheduled, which
+   * is the difference between "the tunnel failed" and "nobody was left to say
+   * it had".
+   */
+  private heartbeat(status: EngineStatusWire, snapshot: BridgeStatus | null): void {
+    if (snapshot === null) {
+      return;
+    }
+    const now: number = Date.now();
+    if (now - this.beatAt < HEARTBEAT_MS) {
+      return;
+    }
+    this.beatAt = now;
+    const handshake: string = snapshot.handshakeAgeMs > 0 ?
+      `${Math.round(snapshot.handshakeAgeMs / 1000)}s` : 'none';
+    Diag.write(`vpn extension: heartbeat, state ${snapshot.state}, handshake ${handshake}, ` +
+      `fd ${status.udpFd} gen ${status.socketGen}, peers ${status.peersUp}/${snapshot.peerCount}, ` +
+      `rx ${status.rxBytes} tx ${status.txBytes}`);
   }
 
   /**
@@ -552,6 +591,7 @@ export default class WgVpnExtAbility extends VpnExtensionAbility {
     this.stuckSince = 0;
     this.lastNudgeAt = 0;
     this.offlineNoted = false;
+    this.beatAt = 0;
     if (tunnel.peers.length === 0 || tunnel.privateKey.length === 0 || tunnel.peers[0].host.length === 0) {
       throw new Error('tunnel configuration is incomplete');
     }

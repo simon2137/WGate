@@ -532,18 +532,48 @@ than one missed snapshot, spaces its attempts a minute apart, and stands down fo
 ten minutes after five failures instead of fighting the system for the battery.
 Every decision it takes is written to the trace.
 
-The guard needs the UI process to be schedulable, so `EntryAbility.onBackground`
-asks for the transient task whenever a tunnel is up or wanted — not only when the
-auto-tunnel rule is on. That window is three minutes (one on a low battery), and
-after it expires the platform freezes the process: from then on a dead tunnel
-stays dead until the app is opened again, where `restoreDesired()` reconnects it.
-There is no legal long-running task for a third-party VPN on this platform, so
-that limit is stated rather than papered over.
+The guard needs the UI process to be schedulable, and the two platforms give
+different answers to that. On a phone, `EntryAbility.onBackground` asks for the
+transient task whenever a tunnel is up or wanted — not only when the auto-tunnel
+rule is on. That window is three minutes (one on a low battery), and after it
+expires the platform freezes the process: from then on a dead tunnel stays dead
+until the app is opened again, where `restoreDesired()` reconnects it. There is
+no legal long-running task for a third-party VPN on a phone, so that limit is
+stated rather than papered over.
+
+On a desktop there is one, and asking for it on `onBackground` was the bug: a
+close-to-tray is not an `onBackground`, so the task the guard lives on was never
+taken in the case it exists for. `KeepAlive.reconcile()` therefore decides from
+the tunnel instead of from the window — taken as soon as one is wanted (the
+connect path in `service/VpnControl.ets`), re-asserted on every `windowStageEvent`
+and once a minute beside the heartbeat, given back by `stopTunnel`. It is
+idempotent, and it collapses a second request while one is still settling:
+the window event and `onBackground` do fire together, and
+`startBackgroundRunning` answers 9800005 to the loser.
 
 The trace is what makes the next report decidable: `app: background`,
 `app: foreground`, `extension onCreate`, `extension onDestroy` and the guard's
 lines share one file, so a drop can be attributed to the app leaving, the system
 tearing the extension down, or the extension dying without `onDestroy` at all.
+
+Neither process said whether it was still *being scheduled*, and that was the
+one question a field report could not answer: a tunnel that died at 11:27 while
+the app was hidden left a trace whose last line was a rekey, so "the network
+failed" and "nothing was left to notice" read the same. Both processes now
+heartbeat unconditionally — `app: heartbeat, bridge <state> <age> old, published
+<name>, desired <name>` once a minute from the ability's timer, and `vpn
+extension: heartbeat, state …, handshake …, fd … gen …, peers …, rx … tx …`
+every thirty seconds from the watchdog — so a gap between two lines is the length
+of time the platform kept that process out of the scheduler, and it brackets the
+moment the tunnel went. The desktop case needed one more line to be readable at
+all: `onBackground` never fires for a window that is put aside, so the window
+stage is watched instead (`app: window hidden` / `shown` / `resumed` / `paused`,
+`app: the window was put aside`), and `app: created for …` is now the first line
+rather than a lost one (it was written before `Diag.init`, which drops
+everything until the directory is known; the rolling trim also keeps the `trace
+v2` marker instead of scrolling it off, which made the next process to start
+clear the file it was supposed to append to). At that rate the file holds about
+an hour of history.
 
 The third layer is the one that survives that freeze. The platform keeps the
 *extension* process alive for as long as its tun device exists, so the
@@ -570,13 +600,13 @@ column on the right is this app.
 
 | Rule | Implementation | Verdict |
 | --- | --- | --- |
-| The system stops the VPN when the process that called `startVpnExtensionAbility` exits | The app process is frozen, not exited; the guard runs until the transient window ends | Shielded for 3 minutes |
+| The system stops the VPN when the process that called `startVpnExtensionAbility` exits | The app process is frozen, not exited; on a desktop a continuous task keeps it scheduled from the moment a tunnel is wanted, on a phone the guard runs until the transient window ends | Shielded on a desktop, 3 minutes on a phone |
 | The system stops the VPN when the VPN service process is destroyed | Nothing the app can do from outside; the extension re-arms itself when the system starts it again | Platform-owned |
 | The extension process is kept alive by the platform once the tun exists | Relied upon for the nudge and the two-second watchdog | Used |
 | Show the connection state and statistics in a notification, tap to return to the app | `service/TunnelNotice.ets` builds the text from the five switches and `WgVpnExtAbility` publishes it on every watchdog tick, so it keeps updating while the app is frozen; `pages/Index.ets` publishes only when the snapshot says the extension did not, and clears when the tunnel is gone | Met |
 | Offer manual start and stop | The list switches and the detail page | Met |
 | One VPN at a time, and `stopVpnExtensionAbility` only stops your own | `VpnControl` stops only what it started | Met |
-| Continuous tasks define no VPN type; `taskKeeping` is PC/2-in-1 or a restricted ACL; `dataTransfer` is cancelled once progress stops | Only a transient task is used | No legal alternative |
+| Continuous tasks define no VPN type; `taskKeeping` is PC/2-in-1 or a restricted ACL; `dataTransfer` is cancelled once progress stops | `taskKeeping` on a 2-in-1 for as long as a tunnel is up or wanted, taken at the connect rather than at `onBackground`, and given back when nothing is wanted; a transient task on a phone | Met on a desktop, no legal alternative on a phone |
 | A transient task is 3 minutes, 1 on a low battery, ~10 minutes a day, at most 3 outstanding, and should be cancelled inside its own callback | `service/KeepAlive.ets` requests it when a tunnel is up or wanted and cancels it in the callback | Met |
 | `ohos.permission.KEEP_BACKGROUND_RUNNING` is the continuous-task permission | Declared in `module.json5` although no continuous task is requested | **Gap** |
 | Always-on is not available to ordinary applications, and a frozen app is not resumed by the system | `restoreDesired()` reconnects when the app is opened again | Platform limit |
@@ -586,7 +616,7 @@ column on the right is this app.
 | `onDestroy` is a diagnostic signal, not the recovery trigger | The guard keys on the published snapshot going silent, never on `onDestroy` | Met |
 | An ordinary app cannot watch another process — `RUNNING_STATE_OBSERVER` is for system and enterprise apps — so the extension has to report itself | The extension publishes a snapshot every two seconds, renamed into place so a reader never catches a half-written one; `EngineStatus` treats it stale after eight seconds, and the guard needs three silent checks | Met |
 | A successful `startVpnExtensionAbility` only means the request was accepted, not that the tunnel is up | The UI shows the engine's own state from the snapshot; the request itself is never treated as "connected" | Met |
-| `dataTransfer` is not a VPN keep-alive, and fake traffic to satisfy the consistency check gets the task cancelled | Only a transient task is used, and the keepalives are WireGuard's own, not traffic invented to look busy | Met |
+| `dataTransfer` is not a VPN keep-alive, and fake traffic to satisfy the consistency check gets the task cancelled | Only `taskKeeping` (desktop) and a transient task are used, and the keepalives are WireGuard's own, not traffic invented to look busy | Met |
 | A scheduler job is the last resort once both processes are gone, but it has no timing guarantee (shortest repeat is twenty minutes) | Not used | **Gap** |
 | `MANAGE_VPN` / always-on is a system permission | — | Not possible |
 

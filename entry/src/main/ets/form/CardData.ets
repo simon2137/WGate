@@ -126,10 +126,16 @@ export class CardData {
       name = CardData.nameFromStore(tunnels);
     }
 
-    const stateText: string = CardData.stateText(state);
+    const up: boolean = state === 'up';
+    // The age of the last handshake is the only part of "Connected" that can be
+    // caught being wrong: it keeps ticking while the extension pushes (every two
+    // seconds), and it is the value a card is left holding once the pushes stop.
+    // The 1x2 pill has room for the state word and the switch, nothing else.
+    const stateText: string = up && size !== '1x2' ?
+      CardData.stateText(state) + CardData.handshakeSuffix(snapshot) :
+      CardData.stateText(state);
     const subject: WgTunnel | null = TunnelStore.find(id);
     const endpoint: string = subject !== null ? subject.endpoint() : '';
-    const up: boolean = state === 'up';
     const peers: string = up && snapshot !== null ?
       `${snapshot.peersUp}/${snapshot.peerCount}` : '';
     const rx: string = up && snapshot !== null ? formatBytes(snapshot.rxBytes) : '';
@@ -267,5 +273,21 @@ export class CardData {
       return Tr.t('No network');
     }
     return Tr.t('Disconnected');
+  }
+
+  /**
+   * " · 3s": how long the peer has been silent, appended to the word that claims
+   * the tunnel is up.
+   *
+   * The units are the ones `duration()` already prints for the uptime line, so
+   * the two numbers on a card cannot be read on two different scales. An empty
+   * string for a snapshot with no handshake yet keeps "Connected" alone rather
+   * than saying "Connected · 0s" about a tunnel that never answered.
+   */
+  private static handshakeSuffix(snapshot: BridgeStatus | null): string {
+    if (snapshot === null || snapshot.handshakeAgeMs <= 0) {
+      return '';
+    }
+    return ' · ' + duration(snapshot.handshakeAgeMs);
   }
 }

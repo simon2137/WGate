@@ -23,6 +23,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 MANIFEST = ROOT / 'entry/src/main/module.json5'
 ABILITY = ROOT / 'entry/src/main/ets/entryability/EntryAbility.ets'
 KEEPALIVE = ROOT / 'entry/src/main/ets/service/KeepAlive.ets'
+VPNCONTROL = ROOT / 'entry/src/main/ets/service/VpnControl.ets'
 EXTENSION = ROOT / 'entry/src/main/ets/vpnext/WgVpnExtAbility.ets'
 GUARD_FILE = ROOT / 'entry/src/main/ets/service/TunnelGuard.ets'
 BRIDGE = ROOT / 'entry/src/main/ets/util/StatusBridge.ets'
@@ -78,6 +79,7 @@ def body(text: str, method: str) -> str:
 manifest = MANIFEST.read_text(encoding='utf-8')
 ability = ABILITY.read_text(encoding='utf-8')
 keepalive = KEEPALIVE.read_text(encoding='utf-8')
+vpncontrol = VPNCONTROL.read_text(encoding='utf-8')
 extension = EXTENSION.read_text(encoding='utf-8')
 engine = ENGINE.read_text(encoding='utf-8')
 guard = GUARD_FILE.read_text(encoding='utf-8')
@@ -114,6 +116,24 @@ check('the long-running mode is declared where the platform reads it',
 check('the continuous task is released on the way back',
       'stopBackgroundRunning' in body(keepalive, 'releaseContinuous')
       and 'KeepAlive.releaseContinuous(' in body(ability, 'onForeground'))
+# The desktop close-to-tray path never calls onBackground, so a task that is only
+# asked for there is a task the case it exists for never gets: the field trace
+# showed a window put aside, no onBackground line, and a guard that never ran.
+# It follows the tunnel instead -- taken when one is asked for, re-asserted on the
+# window's own lifecycle events and once a minute, given back when nothing is
+# wanted.
+check('the desktop task follows the tunnel, not the window',
+      'TunnelStore.desiredId()' in body(keepalive, 'reconcile')
+      and 'KeepAlive.reconcile()' in body(ability, 'watchWindowStage'),
+      'a task taken only on onBackground is never taken on a desktop close-to-tray')
+check('a connect takes the desktop task and a stop gives it back',
+      'KeepAlive.reconcile()' in body(vpncontrol, 'startTunnel')
+      and 'KeepAlive.reconcile()' in body(vpncontrol, 'stopTunnel'))
+check('the desktop task is re-asserted every heartbeat',
+      'KeepAlive.reconcile()' in body(ability, 'startHeartbeat'))
+check('the window context is handed over and dropped with the ability',
+      'KeepAlive.attach(this.context)' in body(ability, 'onCreate')
+      and 'KeepAlive.detach()' in body(ability, 'onDestroy'))
 
 # 3. The transient task is requested on the way out and released on the way back.
 check('KeepAlive requests a transient task',

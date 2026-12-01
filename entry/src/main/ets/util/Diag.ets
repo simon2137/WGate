@@ -16,8 +16,16 @@ import { util } from '@kit.ArkTS';
 const DOMAIN: number = 0x0001;
 const TAG: string = 'Diag';
 const FILE_NAME: string = 'vpn_diag.log';
-/** Keeps the trace readable in a sheet and bounded on disk. */
-const MAX_CHARS: number = 8000;
+/**
+ * Keeps the trace readable in a sheet and bounded on disk.
+ *
+ * 24k rather than the 8k it used to be: the two processes now say they are alive
+ * once a minute and twice a minute (see EntryAbility.beat and
+ * WgVpnExtAbility.heartbeat), which is roughly four lines a minute at rest, so
+ * this is about an hour of history -- long enough that the moment a report is
+ * about is still in the file when the report is written.
+ */
+const MAX_CHARS: number = 24000;
 /** Marks a trace written after the UTF-8 fix; older files lack it. */
 const FORMAT: string = 'trace v2';
 
@@ -58,6 +66,10 @@ export class Diag {
   /**
    * Appends one line. Every failure path of the VPN setup calls this, so it is
    * deliberately forgiving: a diagnostic that throws is worse than none.
+   *
+   * The format marker is written with the first line of an empty file, not only
+   * by init(): a line can land before the other process has initialised, and a
+   * file without the marker is what migrate() clears.
    */
   static write(message: string): void {
     if (Diag.dir.length === 0) {
@@ -67,9 +79,12 @@ export class Diag {
       const now = new Date();
       const stamp: string = now.toTimeString().substring(0, 8);
       let text: string = Diag.read();
+      if (text.length === 0) {
+        text = stamp + '  ' + FORMAT + '\n';
+      }
       text += stamp + '  ' + message + '\n';
       if (text.length > MAX_CHARS) {
-        text = text.substring(text.length - MAX_CHARS);
+        text = Diag.tail(text);
       }
       const file = fileIo.openSync(Diag.path(),
         fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
@@ -78,6 +93,34 @@ export class Diag {
     } catch (err) {
       hilog.warn(DOMAIN, TAG, `trace write failed: ${(err as Error).message}`);
     }
+  }
+
+  /**
+   * The last MAX_CHARS characters, with the format marker kept.
+   *
+   * A plain `substring` rolls the marker off the top once the trace has run long
+   * enough, and the next process to call init() then reads a file without it as
+   * a pre-v2 trace and clears it -- a trace that deletes itself exactly when it
+   * has become long enough to be worth exporting. The body starts on a line
+   * boundary for the same reason: half a timestamped line at the top reads as a
+   * message that never happened.
+   */
+  private static tail(text: string): string {
+    const headEnd: number = text.indexOf('\n');
+    if (headEnd < 0) {
+      return text.substring(text.length - MAX_CHARS);
+    }
+    const head: string = text.substring(0, headEnd + 1);
+    if (head.length >= MAX_CHARS) {
+      return text.substring(text.length - MAX_CHARS);
+    }
+    const keep: number = MAX_CHARS - head.length;
+    let body: string = text.substring(text.length - keep);
+    const firstEnd: number = body.indexOf('\n');
+    if (firstEnd >= 0) {
+      body = body.substring(firstEnd + 1);
+    }
+    return head + body;
   }
 
   static read(): string {
