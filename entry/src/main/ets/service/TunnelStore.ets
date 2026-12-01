@@ -170,6 +170,25 @@ export class TunnelStore {
     return at > 0 && Date.now() - at <= DESIRE_GRACE_MS;
   }
 
+  /**
+   * Keeps the desired id but drops its stamp: "this is what the user wants, but
+   * no request is in flight".
+   *
+   * Called when a process that owned the request is going away. The id has to
+   * stay — the always-on resume and the guard read it — but the stamp is what the
+   * card and the tray read as "connecting", and once nothing is left to answer
+   * that request it would keep saying so. Demoting is the difference between
+   * "the user asked for this" and "the user asked for this and is waiting".
+   */
+  static demoteDesired(): void {
+    if (TunnelStore.desiredId().length === 0) {
+      return;
+    }
+    const store = TunnelStore.ensure();
+    store.putSync(KEY_DESIRED_AT, 0);
+    store.flush();
+  }
+
   static lastError(): string {
     return TunnelStore.ensure().getSync(KEY_LAST_ERROR, '') as string;
   }

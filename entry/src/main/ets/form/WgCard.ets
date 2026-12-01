@@ -271,19 +271,42 @@ struct WgCard {
     }
   }
 
+  /**
+   * The two counter lines of the square card, stacked because 2x2 is narrow.
+   *
+   * They are read here, inside the builder, rather than handed in. An '@Builder'
+   * whose parameters arrive by value is not re-executed when that value changes --
+   * only the state read inside it is tracked. The square card used to pass the
+   * counters into a builder as arguments, so its numbers stayed at whatever they
+   * were when the card was painted, while the wide card (whose `traffic()` reads
+   * the props itself) kept ticking. That is the whole difference between the two
+   * sizes.
+   */
   @Builder
-  private statLine(arrow: string, amount: string) {
+  private counters() {
     Row() {
-      Text(arrow)
+      Text('↓')
         .fontSize(12)
         .fontColor(this.muted())
-      Text(amount)
+      Text(this.rx)
         .fontSize(12)
         .fontColor(this.valueColor())
         .margin({ left: 5 })
         .maxLines(1)
     }
     .alignItems(VerticalAlign.Center)
+    Row() {
+      Text('↑')
+        .fontSize(12)
+        .fontColor(this.muted())
+      Text(this.tx)
+        .fontSize(12)
+        .fontColor(this.valueColor())
+        .margin({ left: 5 })
+        .maxLines(1)
+    }
+    .alignItems(VerticalAlign.Center)
+    .margin({ top: 3 })
   }
 
   @Builder
@@ -334,12 +357,7 @@ struct WgCard {
       Row() {
         Column() {
           if (this.state === 'up') {
-            this.statLine('↓', this.rx)
-            Column() {
-              this.statLine('↑', this.tx)
-            }
-            .alignItems(HorizontalAlign.Start)
-            .margin({ top: 3 })
+            this.counters()
           }
         }
         .layoutWeight(1)

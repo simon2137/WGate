@@ -347,13 +347,18 @@ export default class WgVpnExtAbility extends VpnExtensionAbility {
    * screen is off. Written on every watchdog tick.
    */
   /**
-   * Tells the desktop cards about a new state.
+   * Tells the desktop cards about a new state, and about the traffic while one is
+   * up.
    *
-   * Best effort and fire-and-forget: the watchdog must not wait on the form
-   * framework, and a device with no cards placed answers with an empty registry.
+   * `live` is set on every watchdog pass of a running tunnel: the state alone
+   * changes twice a session, but the counters and the uptime behind them move
+   * every second, and a card that only hears about state changes shows the numbers
+   * it was given when the tunnel came up. Best effort and fire-and-forget: the
+   * watchdog must not wait on the form framework, and a device with no cards
+   * placed answers with an empty registry.
    */
-  private pushCards(state: string): void {
-    if (state === this.cardState) {
+  private pushCards(state: string, live: boolean = false): void {
+    if (state === this.cardState && !live) {
       return;
     }
     this.cardState = state;
@@ -361,6 +366,17 @@ export default class WgVpnExtAbility extends VpnExtensionAbility {
       .catch((err: Error) => {
         hilog.warn(DOMAIN, TAG, `card update failed: ${err.message}`);
       });
+  }
+
+  /**
+   * The same, for a process that is about to be killed.
+   *
+   * `CardRefresh.urgent` skips the size round trip: this runs inside `onDestroy`,
+   * and the card has to be told the tunnel is gone before the process is.
+   */
+  private pushCardsFinal(): void {
+    this.cardState = 'stopped';
+    CardRefresh.urgent(this.context, this.context.config.colorMode);
   }
 
   private publishStatus(status: EngineStatusWire): BridgeStatus | null {
@@ -395,10 +411,13 @@ export default class WgVpnExtAbility extends VpnExtensionAbility {
     snapshot.notified = notice !== null;
     StatusBridge.publish(snapshot);
     TunnelNotice.show(notice);
-    // The cards are on the desktop, not in this process' memory: a tunnel that
-    // comes up has to say so, or the card sits on "connecting" until the app is
-    // opened. Only a change is pushed -- the counters tick every two seconds.
-    this.pushCards(snapshot.state);
+    /*
+     * The cards are on the desktop, not in this process' memory: a tunnel that
+     * comes up has to say so, or the card sits on "connecting" until the app is
+     * opened. A running tunnel is pushed on every pass -- the counters are what
+     * the card is showing -- and a change of state is pushed whenever it happens.
+     */
+    this.pushCards(snapshot.state, snapshot.state === 'up');
     return snapshot;
   }
 
@@ -531,7 +550,11 @@ export default class WgVpnExtAbility extends VpnExtensionAbility {
         peersUp: 0, peerCount: 0, handshakeAgeMs: 0, udpFd: -1, updated: Date.now(),
         session: 0, notified: false
       });
-      this.pushCards('stopped');
+      // A card that was saying "connecting" is what the user sees when the app is
+      // cleared from the recents list: this process goes away with it, so the one
+      // snapshot that says the tunnel is gone has to be sent before that, without
+      // waiting for anything.
+      this.pushCardsFinal();
     }
   }
 

@@ -30,7 +30,7 @@ WireGuard trademark policy does not allow it in a product name.
   again after regenerating `Catalog.ets` from the reference `strings.xml`.
 * The mark is a **doorway**: a wall with an arch cut through it, and a bar of
   light (the theme's aqua `#76BEBD`) lying on the sill. `tools/icon_studio.py`
-  draws it on the icon's original plate -- the `#21272A` rounded square, round
+  draws it on the icon's original plate -- the `#21272A` background, round
   terminals, the same single weight and margins the original artwork used. It is
   not the letter W: at 24 px a W's feet and its second stroke end up 30 px apart,
   less than the stroke is wide, and every letterform tried (faithful re-cut,
@@ -39,12 +39,11 @@ WireGuard trademark policy does not allow it in a product name.
   one hole in it.
   `python tools/icon_studio.py decide` draws the shortlist -- `sheet` and
   `sheet5`..`sheet9` keep the rounds that produced it -- at 168 / 48 / 24 px, and
-  `install <name>` swaps one in.
-  `tools/make_app_icon.py` writes the chosen mark to **both** copies,
-  `AppScope/.../app_icon.png` (what the launcher shows) and `entry/.../app_icon.png`
-  (what `tools/make_tray_icons.py` cuts the tray glyphs out of). Writing only the
-  second one leaves the launcher on the old icon, which is exactly what happened
-  here once.
+  `install <name>` swaps one in, through the three writers that ship it:
+  `write_layers()` for the layered icon, `write_app_icon()` for the flat 512 px
+  composite the start window and the tray read, `write_store_icon()` for the
+  1024 px upload. The launcher-icon paragraph below says why it is three files.
+  `tools/make_app_icon.py` writes all of them from one drawing.
 
 ```
 ┌─────────────┐   preferences    ┌────────────────────┐
@@ -229,13 +228,42 @@ sha256 `7fa3c749…`) is a three-stroke W whose two right-hand strokes end 30 px
 apart, so at 24 px they merge — it is kept as the reference the palette, the plate
 and the stroke weight come from, and `build/icon-studio/before-after.png` puts the
 two side by side at 72 / 48 / 24 px. The installed icon is the doorway described
-above, written to both
-`AppScope/resources/base/media/app_icon.png` for the application and
-`entry/src/main/resources/base/media/app_icon.png` for the ability and the start
-window. The plate is still the original `#21272A` and the corners still carry the
-reference's radius (112 of 512), baked in, so a launcher that rounds again only
-softens it. `build-profile` needs no change: `$media:app_icon` resolves by name,
-whichever extension is present.
+above; `build-profile` needs no change, `$media:<name>` resolves by name.
+
+It ships as four files, because 1.0.3 was rejected over the shape of one of them.
+The findings were "应用图标单层图为圆角，不符合方角要求" and "应用图标单层图存在透明
+像素", and the checker behind them is on this machine:
+
+    %DevEco Studio%/tools/UxTestService/checkMethod/AppIconChecker/app_icon_checker.py
+
+It wants a **layered** icon — `app_icon_hw = 512` — reports a single layer as
+"missing foreground and background", and then tests the background alone: any
+transparency in the four corner squares (2% of a side) is 圆角, and any pixel with
+`alpha == 0` is 透明像素. So:
+
+| file | what it is |
+|---|---|
+| `layered_image.json` | names the two layers; `"icon": "$media:layered_image"` in `app.json5` and in the ability points here |
+| `app_icon_foreground.png` | the mark, 512 px, on a transparent background |
+| `app_icon_background.png` | the `#21272A` plate, 512 px, square and opaque to the edge — the reference's 112-of-512 radius is gone |
+| `app_icon.png` | the flat composite, 512 px and opaque, for `startWindowIcon` and the tray derivation |
+
+512 px is not a preference. `restool` carries a 512 px PNG into the package
+byte-for-byte, but resamples anything else, and the resample rewrites every alpha
+value as 254: a 1024 px `app_icon.png` arrived as 512 px with every pixel 1/255
+transparent, which is the second finding again in another form. The foreground and
+the background are both 512, so the package carries exactly the pixels drawn, and
+`tools/check_icon.py` proves that by comparing the packaged PNGs against the
+sources (it also decodes them: size, alpha, the corner squares, the layer JSON,
+the manifest wiring, and the layers composited against the flat icon).
+
+The upload is a different file: `docs/img/app-icon.png`, 1024 px square and opaque.
+The store takes 216 or 1024, and both findings are about this layer. It is rendered
+from the same vectors at that size rather than enlarged, and it is the file to
+upload; `tools/check_icon.py --preview` draws it beside the masked desktop view and
+the two layers in `build/icon-check.png`. `tools/make_readme_hero.py` draws the
+launcher's mask itself for the README picture, since the file it reads is a bare
+square.
 
 The colour and preview tools (`tools/rasterize_icon.py`, `tools/icon_contact_sheet.py`,
 `tools/icon_variants.py`, `tools/rasterize_svg.py`) are kept because they are how the
@@ -498,6 +526,25 @@ signing profile is ACL-enabled on AGC.
 The HAP is compiled with `compatibleSdkVersion` 26, so it installs only on
 HarmonyOS 6.0 (API 26) or newer.
 
+**Installing on a real device** needs a debug profile bound to that device's UDID;
+the release chain in `signing/` is for the store and the installer rejects it
+(`9568322 signature verification failed due to not trusted app source`). One
+command makes the materials and wires them into `build-profile.json5`:
+
+```powershell
+devecocli auth login                       # once, opens the account page
+devecocli signature generate --type debug  # binds to the connected device
+```
+
+That writes `default_wg_*.{p12,cer,p7b}` into `%USERPROFILE%\.ohos\config` and adds
+a `signingConfigs` entry with local absolute paths, so **revert
+`build-profile.json5` before committing** (`git checkout -- build-profile.json5`):
+the materials live outside the repository and the file is the one DevEco rewrites
+when automatic signing is turned on. The package that results is
+`entry/build/default/outputs/default/entry-default-signed.hap`; a store build of
+the same bundle cannot be replaced by it (`9568332 install sign info
+inconsistent`), so the installed app has to be removed first.
+
 Two clipboard facts shaped the UI. Writing the clipboard needs no permission, so
 **Copy** works. Reading it needs `ohos.permission.READ_PASTEBOARD`, which is
 `system_basic` as well, so an app signed the normal way cannot call
@@ -663,13 +710,16 @@ whichever process asks.
 
 | Part | What it does |
 |---|---|
-| Built in | `WgCardAbility.onAddForm` (with the dimension the launcher hands over), `onUpdateForm` (the 30-minute refresh), `onSizeChanged` (a drag to another grid size), and `CardRefresh` in the app process after a switch is flipped |
+| Built in | `WgCardAbility.onAddForm` (with the dimension the launcher hands over), `onUpdateForm` (the launcher's refresh), `onSizeChanged` (a drag to another grid size), `CardRefresh` from the app after a switch is flipped, and `CardRefresh` from the VPN extension on every watchdog pass while a tunnel is up |
 | Words | `CardData.build`: state line, tunnel name, endpoint, `↓ rx ↑ tx`, uptime and the bearer line, all from the snapshot the VPN extension publishes every two seconds |
 | Switch | `postCardAction({action:'call', method:'cardToggle'})`, so the tap starts the ability without a window; the rest of the card is a `router` action |
 | Pinning | Long press → Edit opens `pages/CardConfig`, which writes the tunnel id through `CardRegistry` |
 
-Two rules keep the card honest, and both were learned from a 2x4 card that showed
-"正在连接" with its switch in the bottom-right corner:
+Three rules keep the card honest. The first two came from a 2x4 card that showed
+"正在连接" with its switch in the bottom-right corner; the third and the answered
+half of the second came from 1.0.3's review — "the card does not show the traffic
+in real time" and "a card left on connecting after the app was cleared stays
+there".
 
 - **The layout is never guessed.** The size picks one of three layouts, and only
   the wide one puts the switch on the left. The launcher is the only authority on
@@ -681,13 +731,51 @@ Two rules keep the card honest, and both were learned from a 2x4 card that showe
   that made it possible was `CardRegistry.put` running before `Diag.init`: the file
   is written through `Diag.directory()`, so a card added by a fresh process was
   never recorded at all, and the next update filled the hole with the default.
-- **"Connecting" needs a request that is recent.** The card reads a desired id with
-  no fresh snapshot as "connecting". That is right for the second between the tap
-  and the extension's first publish, and wrong for a desire an earlier session left
-  behind: an extension the system reclaimed silently (no `onDestroy`) used to leave
-  every card promising a connection nobody was making. `setDesired` now stamps
-  `desired_at` and the reading expires after 60 s; what the store remembers is
-  unchanged, because the guard and the cold start still need it.
+- **"Connecting" needs a request the publisher has not answered.** The card reads a
+  desired id with no fresh snapshot as "connecting". That is right for the second
+  between the tap and the extension's first publish, and wrong in two other cases:
+  a desire an earlier session left behind (an extension the system reclaimed
+  silently used to leave every card promising a connection nobody was making), and
+  a request the extension *did* answer before it went away. `setDesired` stamps
+  `desired_at`, the reading expires after 60 s, and `answered` is the second half:
+  a snapshot for this card's tunnel with `updated >= desiredAt` means the publisher
+  spoke after the request, so from then on only the snapshot's own state counts.
+  What the store remembers is unchanged, because the guard and the cold start still
+  need the id.
+- **The counters are pushed, not read.** A card cannot tick: the ArkTS card
+  runtime has no timers, `updateDuration` is in units of 30 minutes, the launcher's
+  own next-refresh is five minutes at best, and `onChangeFormVisibility` is reserved
+  for system applications. So the only way a card shows live traffic is a push, and
+  the only process that is still scheduled while a tunnel runs is the VPN
+  extension: its two-second watchdog already publishes the snapshot, and
+  `publishStatus` now pushes the card on every pass of a running tunnel instead of
+  only when the state string changes. An idle tunnel therefore pushes nothing (the
+  counters only move when bytes move — but `live` is set on the state, not on the
+  counter, so the uptime line keeps ticking too), and a card with no tunnel up only
+  hears about state changes.
+
+Telling the card that the tunnel is gone is the other half, and it is where 1.0.3
+went wrong: a process that is killed cannot push, so every path that can still run
+does the push *first and without waiting* (`CardRefresh.urgent`, which skips the
+size round trip `push` makes): `WgVpnExtAbility.shutdown` (a stop, a failed start,
+and the orderly destroy the system performs when the VPN goes away), and
+`EntryAbility` in both of its termination paths (`onDestroy`, and
+`onPrepareToTerminateAsync` — the latter is 2-in-1 and tablet only and needs
+`ohos.permission.PREPARE_APP_TERMINATE`, and it answers `false` so the exit is not
+blocked). When the process dies without any callback — the phone's recents-clear
+can be that — the card is repainted by the launcher's five-minute timer instead,
+which `CardRefresh.nextTick` keeps armed while a card says "up" or "connecting";
+that repaint reads a stale snapshot, and the answered rule above is what stops it
+from saying "connecting" again.
+
+One state only a real device produces: the engine's `retry` — one handshake attempt
+gave up and sits out its thirty-second backoff, which is what a tunnel to a peer
+that is down looks like for almost all of its life. The card mapped only
+`connecting` and `handshaking` to "connecting", so it said 已断开 while the app's
+own status pill said 正在连接…: `CardData.resolveState` now reads `retry` as
+starting too. The emulator cannot see this state at all — it ships without
+`com.huawei.hmos.vpndialog`, so `VpnConnection.create` fails there and the engine
+never starts (`connectAbility failed 2097152` in its log).
 
 ### The status notification
 
@@ -1328,7 +1416,7 @@ pwsh -File tools/run_host_tests.ps1
 | `tools/keepalive_probe.c` | an idle tunnel on a host whose clock is past 180 s: a persistent keepalive from the handshake on, with no data packet first, and the socket retry loop after a name stops resolving | keepalive on an idle session, retries re-armed |
 | `tools/recycle_probe.c` | a socket recycle whose re-resolve fails after a healthy socket existed: the fd is released so `engine_tick()` retries instead of leaving an unresolved tunnel with a live-looking socket | failed recycle releases the fd, retries continue |
 | `tools/jsontest.cpp` | the base64/flat-JSON configuration bridge that `open()` relies on, including the `peerCount` / `peerN<Field>` hand-off | 33 checks, 0 failures |
-| `tools/check_keepalive.py` | static audit of the keep-alive design against the platform's rules: one VPN extension, the network watcher, the transient-task window and the hand-back inside its callback, `TunnelGuard`, the extension-side nudge, the cold-start reconciliation, the atomic snapshot, the desktop tray and its close-to-tray path, who publishes the status notification and which process resolves its language and switches, that a tunnel with no network is never labelled connected, that the recovery line needs a session that already worked, the two engine invariants the probes below prove by running, that the log page keeps no always-empty block and can export and clear its trace, that a restore parses wg-quick, skips records that cannot connect and reads the picked file through its descriptor, and that the support page links nowhere, the privacy policy is a page, a fresh install opens on Simplified Chinese and follows the system appearance, and keepalive stays untranslated, the tunnel list's confirmations come out of the catalogue rather than a template literal at the call site, that connecting asks for the notification permission while a refusal is never reported as a failed start, and that `automatic` follows a system appearance change while the app runs instead of at the next restart, and that the bottom bar keeps its shape on a tablet or a 2-in-1 window and follows the window as it is resized, and that the About row and the licence list take the version from the package instead of a literal beside them, and that a refused clipboard read opens a box to paste into rather than claiming the clipboard is empty, and that every import path names a nameless configuration after its endpoint host instead of a literal, and that the desktop card's layout comes from the launcher rather than from a guessed default (recorded when the card is placed, asked for when it is updated, followed when it is resized, reconciled before a push) | 187 checks, 0 failures |
+| `tools/check_keepalive.py` | static audit of the keep-alive design against the platform's rules: one VPN extension, the network watcher, the transient-task window and the hand-back inside its callback, `TunnelGuard`, the extension-side nudge, the cold-start reconciliation, the atomic snapshot, the desktop tray and its close-to-tray path, who publishes the status notification and which process resolves its language and switches, that a tunnel with no network is never labelled connected, that the recovery line needs a session that already worked, the two engine invariants the probes below prove by running, that the log page keeps no always-empty block and can export and clear its trace, that a restore parses wg-quick, skips records that cannot connect and reads the picked file through its descriptor, and that the support page links nowhere, the privacy policy is a page, a fresh install opens on Simplified Chinese and follows the system appearance, and keepalive stays untranslated, the tunnel list's confirmations come out of the catalogue rather than a template literal at the call site, that connecting asks for the notification permission while a refusal is never reported as a failed start, and that `automatic` follows a system appearance change while the app runs instead of at the next restart, and that the bottom bar keeps its shape on a tablet or a 2-in-1 window and follows the window as it is resized, and that the About row and the licence list take the version from the package instead of a literal beside them, and that a refused clipboard read opens a box to paste into rather than claiming the clipboard is empty, and that every import path names a nameless configuration after its endpoint host instead of a literal, and that the desktop card's layout comes from the launcher rather than from a guessed default (recorded when the card is placed, asked for when it is updated, followed when it is resized, reconciled before a push, and that the desktop continuous task follows the tunnel rather than the window) | 207 checks, 0 failures |
 
 Screens checked on the emulator after the last build:
 

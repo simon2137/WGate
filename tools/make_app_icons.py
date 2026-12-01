@@ -20,7 +20,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import make_app_icon as base  # noqa: E402  (the path has to be set first)
+import icon_studio  # noqa: E402  (the path has to be set first)
+import make_app_icon as base  # noqa: E402
 
 SIDE = base.SIDE
 ROOT = base.ROOT
@@ -393,9 +394,10 @@ def main() -> None:
             print('pick one of: ' + ', '.join(names))
             return
         image = on_plate(names[wanted[0]]())
-        for path in OUTS:
-            image.save(path, 'PNG', optimize=True)
-            print(f'{path.relative_to(ROOT)}: {path.stat().st_size} B')
+        # The old marks were drawn on a rounded plate; shipping one is a review
+        # finding (self-cut corners, transparent corners), so the install goes
+        # through the same gate tools/icon_studio.py install uses.
+        icon_studio.write_app_icon(image)
         return
     if '--wider' in sys.argv:
         contact_sheet(CONCEPTS + WIDER)

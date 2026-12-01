@@ -422,6 +422,52 @@ export default class EntryAbility extends UIAbility {
     // user closes the window and expects the icon to stay useful.
     PcTray.detach();
     KeepAlive.detach();
+    // The process that owns the tunnel is going away, so the cards have to be told
+    // the truth once more, now, before there is nobody left to tell them.
+    this.announceTermination('onDestroy');
+  }
+
+  /**
+   * The system's "this ability is about to be shut down for good" call.
+   *
+   * It only runs on 2-in-1 devices and tablets, and only when the permission is
+   * declared, so it is not the whole answer to "the card stays on connecting after
+   * the app is cleared" — the VPN extension's own teardown push (see
+   * WgVpnExtAbility.shutdown) and the five-minute refresh timer carry the phone
+   * case. What this adds is the desktop case, where quitting from the dock or the
+   * tray icon is the way the app ends.
+   *
+   * The answer is `false`: the termination goes ahead. This hook is not here to
+   * ask the user anything, only to publish the last state.
+   */
+  onPrepareToTerminateAsync(): Promise<boolean> {
+    hilog.info(0x0000, TAG, 'EntryAbility onPrepareToTerminateAsync');
+    Diag.write('app: termination requested, cards told the tunnel is gone');
+    this.announceTermination('prepare to terminate');
+    return Promise.resolve(false);
+  }
+
+  /**
+   * Publishes "nothing is running" for every surface outside this process.
+   *
+   * Three things have to happen together, and only one of them is the snapshot:
+   * the shared status file says stopped, the desired tunnel keeps its id (the
+   * always-on resume still needs it) but loses its stamp, so no card can read it
+   * as a request still in flight, and the cards are pushed the state they will
+   * show when the process is gone.
+   */
+  private announceTermination(source: string): void {
+    TunnelStore.demoteDesired();
+    const last: BridgeStatus | null = StatusBridge.read();
+    if (last !== null && last.state !== 'stopped') {
+      StatusBridge.publish({
+        id: last.id, name: last.name, state: 'stopped', rxBytes: 0, txBytes: 0,
+        rxPackets: 0, txPackets: 0, peersUp: 0, peerCount: 0, handshakeAgeMs: 0,
+        udpFd: -1, updated: Date.now(), session: 0, notified: false
+      });
+    }
+    Diag.write(`app: ${source}, cards told the tunnel is gone`);
+    CardRefresh.urgent(this.context, this.context.config.colorMode);
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {

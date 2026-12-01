@@ -7,8 +7,8 @@ or read as a different letter.  What the app actually is -- a gate you go
 through -- draws better: a wall with an arch cut through it, and a bar of light
 lying on the sill.  The geometry lives in tools/icon_studio.py, which is also
 where every alternative is drawn; this module keeps the plate helpers the older
-candidate script imports and writes the two copies the launcher and the tray
-read.
+candidate script imports and installs the chosen mark through icon_studio's
+shipping gate (1024 px square, no transparent pixel, no self-cut corner).
 
     python tools/make_app_icon.py            # writes the app icon (the doorway)
     python tools/icon_studio.py decide       # the shortlist, side by side
@@ -81,6 +81,12 @@ def wedge(notch: bool, notch_w: int = NOTCH_W, notch_d: int = NOTCH_D) -> Image.
 
 
 def plate() -> Image.Image:
+    """The rounded preview plate of the old candidates, 512 px, for contact sheets.
+
+    Nothing ships from here: a rounded plate is the review finding this module was
+    changed for, so an install goes through icon_studio.write_app_icon(), which
+    paints the corners in and writes it 1024 px square.
+    """
     image = Image.new('RGBA', (SIDE, SIDE), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
     draw.rounded_rectangle([0, 0, SIDE - 1, SIDE - 1], PLATE_RADIUS, fill=PLATE)

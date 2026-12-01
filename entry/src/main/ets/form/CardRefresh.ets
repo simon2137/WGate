@@ -3,13 +3,14 @@
  *
  * A card is redrawn when the launcher asks for it (every 30 minutes, see
  * resources/base/profile/wg_card.json) or when the app pushes something. That is
- * not fast enough for the one thing the card is for — flipping the switch and
- * seeing the result — so the app pushes right after a toggle: once quickly (the
- * switch paints as pressed, the state line changes) and once more when the
- * extension has had time to publish its first snapshot.
+ * not fast enough for either thing the card is for — flipping the switch and
+ * seeing the result, and watching the traffic move — so the VPN extension pushes
+ * on every watchdog pass while a tunnel is up (see WgVpnExtAbility.publishStatus)
+ * and after a toggle (see below).
  *
  * The ids come from CardRegistry, a file both processes can read; this class
- * runs in the app process, where `formProvider.updateForm` is available.
+ * runs in the app process and in the extension, where `formProvider.updateForm`
+ * is available.
  *
  * The registry also carries each card's layout, and a layout that is wrong is
  * visible: the 2x2 page puts the switch in the bottom-right corner while the 2x4
@@ -36,10 +37,27 @@ const LATE_MS: number = 3000;
  * push that never happens is worse than one made from the registry as it is.
  */
 const RECONCILE_MS: number = 1500;
+/**
+ * How often the "ask the launcher to ask us again" timer is refreshed while a
+ * card has something to show. The platform's smallest interval is five minutes,
+ * so it is re-armed well inside that: the timer is what repaints a card after the
+ * process that pushed it is gone.
+ */
+const TICK_REPEAT_MS: number = 4 * 60 * 1000;
+/**
+ * The form manager's "this id does not exist" (16501001). A card the launcher has
+ * already dropped keeps its entry in the registry until `onRemoveForm` runs, which
+ * it does not when the card was removed while this process was asleep. One failed
+ * IPC per push was tolerable at a push a minute; a running tunnel pushes every two
+ * seconds, so the id is forgotten on this answer instead.
+ */
+const FORM_GONE: number = 16501001;
 
 export class CardRefresh {
   /** Whether this process has already taken the launcher's report of the sizes. */
   private static sizesFresh: boolean = false;
+  /** When the next-refresh timer was last set, per card. */
+  private static tickedAt: Record<string, number> = {};
 
   /** Every placed card gets the current state. Never throws. */
   static async all(context: common.UIAbilityContext): Promise<void> {
@@ -86,7 +104,44 @@ export class CardRefresh {
       } catch (err) {
         // A card the launcher has already dropped answers with an error; that is
         // not worth breaking the refresh of the other cards over.
-        hilog.warn(DOMAIN, TAG, `update ${formId} failed: ${(err as BusinessError).code}`);
+        const code: number = (err as BusinessError).code;
+        if (code === FORM_GONE) {
+          CardRegistry.remove(formId);
+          hilog.info(DOMAIN, TAG, `forgot card ${formId}, the launcher no longer has it`);
+          continue;
+        }
+        hilog.warn(DOMAIN, TAG, `update ${formId} failed: ${code}`);
+      }
+    }
+  }
+
+  /**
+   * The last push a dying process makes: send it now, wait for nothing.
+   *
+   * `push` above asks the launcher for the card sizes first, which is one IPC
+   * round trip; called from `onDestroy` that round trip is the difference between
+   * the card learning that the tunnel is gone and the process being killed with
+   * the update still queued. The registry's sizes were reconciled while the card
+   * was up, so they are good enough for this one snapshot.
+   */
+  static urgent(context: common.Context, colorMode: number | undefined): void {
+    const forms: Record<string, CardEntry> = CardRegistry.list();
+    const ids: string[] = Object.keys(forms);
+    for (let i = 0; i < ids.length; i++) {
+      const formId: string = ids[i];
+      const size: string = forms[formId].size;
+      if (!CardRegistry.knownSize(size)) {
+        continue;
+      }
+      try {
+        const data: Record<string, Object> = CardData.build(context, size,
+          colorMode, forms[formId].tunnel);
+        formProvider.updateForm(formId, formBindingData.createFormBindingData(data))
+          .catch((err: BusinessError) => {
+            hilog.warn(DOMAIN, TAG, `final update ${formId} failed: ${err.code}`);
+          });
+      } catch (err) {
+        hilog.warn(DOMAIN, TAG, `final update ${formId} threw: ${(err as Error).message}`);
       }
     }
   }
@@ -142,17 +197,28 @@ export class CardRefresh {
   }
 
   /**
-   * Asks for another update while a tunnel is up.
+   * Asks for another update while a card has something to show.
    *
-   * The form config's own interval is 30 minutes, which is fine for a card that
-   * says "disconnected" but not for one counting the minutes a tunnel has been
-   * running: half an hour later it would still claim the tunnel is five seconds
-   * old. Five minutes is the smallest interval the platform accepts.
+   * The form config's own interval is 30 minutes, which cannot repaint a card
+   * after the process that was pushing it is gone: the launcher's timer is the
+   * only thing left that starts this app's form extension again, and what it
+   * finds then is a snapshot nobody has refreshed since. Five minutes is the
+   * smallest interval the platform accepts, so the timer is re-armed inside that
+   * while the card is up or connecting -- an idle card does not need it, nothing
+   * will change without a push anyway.
    */
   static nextTick(formId: string, data: Record<string, Object>): void {
-    if (data['state'] !== 'up') {
+    const state: Object | undefined = data['state'];
+    if (state !== 'up' && state !== 'starting') {
       return;
     }
+    const now: number = Date.now();
+    const last: number = CardRefresh.tickedAt[formId] === undefined ?
+      0 : CardRefresh.tickedAt[formId];
+    if (now - last < TICK_REPEAT_MS) {
+      return;
+    }
+    CardRefresh.tickedAt[formId] = now;
     formProvider.setFormNextRefreshTime(formId, 5).catch((err: BusinessError) => {
       hilog.warn(DOMAIN, TAG, `next refresh for ${formId} failed: ${err.code}`);
     });

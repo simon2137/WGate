@@ -1,8 +1,10 @@
 """Draws the picture at the top of the README.
 
 It is the app's own icon on the app's own plate colour, with the name beside it,
-so the repository opens on the same mark the launcher shows.  Re-run it after
-changing the icon:
+so the repository opens on the same mark the launcher shows.  The icon that ships
+is a square with no transparent pixel in it -- the store rejects a self-rounded
+one -- so the mask the launcher lays over it is drawn here instead.  Re-run it
+after changing the icon:
 
     python tools/make_readme_hero.py
 """
@@ -21,10 +23,22 @@ PLATE = (0x21, 0x27, 0x2A)     # the icon's plate
 AQUA = (0x76, 0xBE, 0xBD)      # Theme.DARK primary
 INK = (0xF2, 0xF2, 0xF4)
 MUTED = (0x8D, 0x9D, 0x9F)
+MASK_RADIUS = 0.22             # the launcher's rounding, as a share of the side
 
 
 def font(name, size):
     return ImageFont.truetype(str(Path('C:/Windows/Fonts') / name), size)
+
+
+def squircle(image):
+    """The square icon under the launcher's mask, the way a desktop shows it."""
+    mask = Image.new('L', image.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        [0, 0, image.width - 1, image.height - 1],
+        round(image.width * MASK_RADIUS), fill=255)
+    out = Image.new('RGBA', image.size, (0, 0, 0, 0))
+    out.paste(image, (0, 0), mask)
+    return out
 
 
 def main():
@@ -37,7 +51,7 @@ def main():
         draw.line([(0, y), (WIDTH, y)],
                   fill=tuple(min(255, round(c * shade)) for c in PLATE))
 
-    icon = Image.open(ICON).convert('RGBA').resize((148, 148), Image.LANCZOS)
+    icon = squircle(Image.open(ICON).convert('RGBA').resize((148, 148), Image.LANCZOS))
     board.paste(icon, (72, (HEIGHT - 148) // 2), icon)
 
     left = 72 + 148 + 56

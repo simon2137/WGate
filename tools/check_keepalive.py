@@ -358,9 +358,14 @@ check('starting the ability again shows the window',
 check('the tray menu leaves quitting to the shell',
       "title: '退出'" not in body(tray, 'menu')
       and 'MENU_QUIT' not in tray and 'terminateSelf' not in tray)
-check('the shell exit is not intercepted',
-      'onPrepareToTerminate():' not in ability
-      and 'onPrepareToTerminateAsync():' not in ability)
+# The terminate hook is used -- it is the only "this app is about to be shut
+# down" a card provider gets on 2-in-1 and tablet, and it is where the cards are
+# told the tunnel is gone -- but it still does not intercept the exit: it answers
+# false, which is "carry on terminating".
+check('the terminate hook publishes the last state without blocking the exit',
+      'onPrepareToTerminateAsync(): Promise<boolean>' in ability
+      and 'Promise.resolve(false)' in body(ability, 'onPrepareToTerminateAsync')
+      and 'terminateSelf' not in body(ability, 'onPrepareToTerminateAsync'))
 # onPrepareToTerminate is not consulted for every close path on a desktop, so
 # the main window's own close event has to be caught as well.
 watch_close = body(ability, 'watchCloseButton')
@@ -562,6 +567,8 @@ check('the old bundle name is gone',
 #     copy and the launcher kept showing the old mark.
 launcher_icon = ROOT / 'AppScope/resources/base/media/app_icon.png'
 tray_source = ROOT / 'entry/src/main/resources/base/media/app_icon.png'
+APP_SCOPE_MEDIA = ROOT / 'AppScope/resources/base/media'
+ENTRY_MEDIA = ROOT / 'entry/src/main/resources/base/media'
 check('the launcher icon and the tray source are one drawing',
       launcher_icon.read_bytes() == tray_source.read_bytes())
 check('the tray icons come from the app icon',
@@ -569,6 +576,50 @@ check('the tray icons come from the app icon',
 check('the icon is generated, not hand-edited',
       (ROOT / 'tools/make_app_icon.py').exists()
       and 'Mark box, in final pixels' in (ROOT / 'tools/make_app_icon.py').read_text(encoding='utf-8'))
+# 1.0.3 came back with two findings about the single layer: it rounded its own
+# corners, and those corners were transparent pixels. DevEco's UX check wants a
+# layered icon whose background is 512 px, square and opaque, so the wiring and
+# the sizes are kept here; the pixels themselves are decoded by tools/check_icon.py.
+studio_text = (ROOT / 'tools/icon_studio.py').read_text(encoding='utf-8')
+MANIFESTS = [ROOT / 'AppScope/app.json5', ROOT / 'entry/src/main/module.json5']
+
+
+def png_size(path: pathlib.Path) -> tuple:
+    data = path.read_bytes()
+    if data[:8] != b'\x89PNG\r\n\x1a\n' or data[12:16] != b'IHDR':
+        return ()
+    return (int.from_bytes(data[16:20], 'big'), int.from_bytes(data[20:24], 'big'))
+
+
+check('the icon is a 512 px square in every copy the package carries',
+      all(png_size(folder / name) == (512, 512)
+          for folder in (APP_SCOPE_MEDIA, ENTRY_MEDIA)
+          for name in ('app_icon.png', 'app_icon_foreground.png',
+                       'app_icon_background.png')),
+      f'{png_size(launcher_icon)} / {png_size(tray_source)}')
+check('the layered icon is configured, not just the flat one',
+      all('"icon": "$media:layered_image"' in path.read_text(encoding='utf-8')
+          for path in MANIFESTS))
+check('both media folders describe the same two layers',
+      all((folder / 'layered_image.json').exists()
+          and '$media:app_icon_background' in
+          (folder / 'layered_image.json').read_text(encoding='utf-8')
+          and '$media:app_icon_foreground' in
+          (folder / 'layered_image.json').read_text(encoding='utf-8')
+          for folder in (APP_SCOPE_MEDIA, ENTRY_MEDIA)))
+check('one function writes each piece, squared and flattened first',
+      'PACKAGE = 512' in studio_text
+      and 'STORE = 1024' in studio_text
+      and 'def flattened(' in studio_text
+      and 'def write_app_icon(' in studio_text
+      and 'def write_layers(' in studio_text
+      and 'def write_store_icon(' in studio_text)
+check('the start window keeps the flat icon',
+      '"startWindowIcon": "$media:app_icon"' in
+      (ROOT / 'entry/src/main/module.json5').read_text(encoding='utf-8'))
+check('the older candidate installer ships through the same gate',
+      'icon_studio.write_app_icon(image)' in
+      (ROOT / 'tools/make_app_icons.py').read_text(encoding='utf-8'))
 
 # 15. The support page, the privacy policy and the first-run defaults.
 #     The support tab used to be a mirror of the upstream project's screen: guide
@@ -954,6 +1005,68 @@ check('a start request is stamped when it is recorded',
       'KEY_DESIRED_AT' in tunnel_store
       and 'putSync(KEY_DESIRED_AT' in body(tunnel_store, 'setDesired')
       and 'DESIRE_GRACE_MS' in body(tunnel_store, 'wantedRecently'))
+
+# 32. The card has to move on its own, in both directions. 1.0.3 came back with
+#     "the card does not show the traffic in real time" and "a card left on
+#     connecting after the app was cleared stays there". Both are the same
+#     subject: what makes a card repaint, and what a card is allowed to promise.
+#     A card only changes when the provider pushes binding data or the launcher
+#     asks again, so:
+#     * a running tunnel is pushed on every watchdog pass (the counters move);
+#     * "connecting" needs a request nothing has answered yet -- a snapshot
+#       published after the request is the publisher answering it, and once the
+#       publisher is gone the desire must not resurrect the word;
+#     * every teardown pushes before it tears down, without waiting for the
+#       launcher (a dying process cannot afford the size round trip);
+#     * the five-minute launcher timer is kept armed while there is something to
+#       show, because it is the only thing that starts the form extension again
+#       after the app is killed.
+ext = (ROOT / 'entry/src/main/ets/vpnext/WgVpnExtAbility.ets').read_text(encoding='utf-8')
+manifest_text = (ROOT / 'entry/src/main/module.json5').read_text(encoding='utf-8')
+publish = body(ext, 'publishStatus')
+check('a running tunnel is pushed to the cards on every pass',
+      "this.pushCards(snapshot.state, snapshot.state === 'up')" in publish
+      and 'state === this.cardState && !live' in body(ext, 'pushCards')
+      and 'pushCards(state: string, live: boolean = false)' in ext)
+check('the teardown pushes the last state before it tears anything down',
+      'this.pushCardsFinal();' in body(ext, 'shutdown')
+      and 'CardRefresh.urgent(' in body(ext, 'pushCardsFinal')
+      and 'formProvider.updateForm(' in body(wg_refresh, 'urgent')
+      and 'CardRefresh.reconcile' not in body(wg_refresh, 'urgent'))
+check('the app publishes the last state from both termination paths',
+      'this.announceTermination(' in body(ability, 'onDestroy')
+      and 'this.announceTermination(' in body(ability, 'onPrepareToTerminateAsync')
+      and 'TunnelStore.demoteDesired()' in body(ability, 'announceTermination')
+      and "state: 'stopped'" in body(ability, 'announceTermination'))
+check('the desire keeps its id but loses its stamp on the way out',
+      'putSync(KEY_DESIRED_AT, 0)' in body(tunnel_store, 'demoteDesired')
+      and "desiredId().length === 0" in body(tunnel_store, 'demoteDesired'))
+check('"connecting" needs a request the publisher has not answered',
+      'snapshot.updated >= TunnelStore.desiredAt()' in wg_data
+      and 'asking && !answered && TunnelStore.wantedRecently()' in wg_data)
+check('the launcher is asked to refresh while the card has something to show',
+      "state !== 'up' && state !== 'starting'" in body(wg_refresh, 'nextTick')
+      and 'TICK_REPEAT_MS' in body(wg_refresh, 'nextTick')
+      and 'setFormNextRefreshTime(formId, 5)' in wg_refresh)
+check('a card the launcher dropped is forgotten instead of pushed to forever',
+      'FORM_GONE' in wg_refresh
+      and 'CardRegistry.remove(formId)' in body(wg_refresh, 'push'))
+# An '@Builder' handed its data by value is not re-run when that data changes; only
+# the state it reads itself is tracked. The square card passed the counters in
+# (`statLine('↓', this.rx)`) and so froze on the values of its first paint while the
+# wide card, which reads the props inside `traffic()`, kept ticking -- the two sizes
+# behaved differently for exactly that reason.
+wg_card_page = (ROOT / 'entry/src/main/ets/form/WgCard.ets').read_text(encoding='utf-8')
+check('the square card reads its counters inside the builder',
+      'Text(this.rx)' in body(wg_card_page, 'counters')
+      and 'Text(this.tx)' in body(wg_card_page, 'counters')
+      and 'this.counters()' in body(wg_card_page, 'square')
+      and "statLine('↓', this.rx)" not in wg_card_page)
+check('the wide card reads its counters inside the builder too',
+      'Text(this.rx)' in body(wg_card_page, 'traffic')
+      and 'this.traffic()' in body(wg_card_page, 'wide'))
+check('the terminate permission is declared',
+      'ohos.permission.PREPARE_APP_TERMINATE' in manifest_text)
 
 if failures:
     print('keep-alive audit:')

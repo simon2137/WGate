@@ -5,9 +5,29 @@ a #21272A plate.  Every mark here keeps that language; only the idea changes.
 Geometry is drawn at 4x and cut back with Lanczos so straight edges stay straight
 and round caps stay round at 24 dp.
 
+The icon ships in three pieces, because the two readers of it want different
+things and 1.0.3 was rejected for the difference:
+
+* a **layered icon** -- ``app_icon_foreground.png`` (the mark on transparent),
+  ``app_icon_background.png`` (the plate, 512 px, square, opaque to the edge) and
+  ``layered_image.json`` pointing at them.  DevEco's own UX check
+  (``tools/UxTestService/checkMethod/AppIconChecker``) reports a single-layer icon
+  as "missing foreground and background", then tests the background alone: a
+  rounded corner or an ``alpha == 0`` pixel in it is a finding.  That is what
+  "单层图为圆角" and "单层图存在透明像素" were.
+* the **flat** ``app_icon.png``, the same composite, for ``startWindowIcon`` and
+  for the tray derivation -- 512 px because that is the size the check looks for
+  and the size the build leaves byte-for-byte untouched.
+* the **upload** ``docs/img/app-icon.png`` at 1024 px, square and opaque: the
+  store takes 1024x1024 (or 216x216) and rejects an icon that rounds its own
+  corners.  It is rendered from the same vectors, not enlarged.
+
+The per-mark numbers below are written in a 512 px drawing space, which is why
+SIDE (drawing) and PACKAGE/STORE (shipped) are separate numbers.
+
     python tools/icon_studio.py sheet          # build/icon-studio/sheet.png
     python tools/icon_studio.py launcher       # real-size context sheet
-    python tools/icon_studio.py install <slug>
+    python tools/icon_studio.py install <slug> # write the icon the package carries
 """
 import math
 import sys
@@ -20,16 +40,22 @@ import icon_geom  # noqa: E402  (the path has to be set first)
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'build/icon-studio'
-SIDE = 512
+SIDE = 512           # the drawing space every mark's geometry is written in
+PACKAGE = 512        # what the package carries: each layer, and the flat icon
+STORE = 1024         # what is uploaded to the store
 WORK = 4
+RENDER = PACKAGE     # what Pen.done() hands back; STORE for the upload render
 PLATE = (0x21, 0x27, 0x2A, 255)      # Shark, the original launcher background
-PLATE_RADIUS = 112
 INK = (0xF2, 0xF2, 0xF4, 255)        # OffWhite, the original onSurface
 AQUA = (0x76, 0xBE, 0xBD, 255)       # Aqua, the original primary
 
 
 class Pen:
-    """A white-on-black mask at WORK times the final size."""
+    """A white-on-black mask, drawn in SIDE space and handed back at RENDER.
+
+    The canvas is SIDE * WORK, so even the 1024 px upload render is two samples
+    per output pixel: the larger size is rendered, not enlarged afterwards.
+    """
 
     def __init__(self):
         self.image = Image.new('L', (SIDE * WORK, SIDE * WORK), 0)
@@ -65,8 +91,8 @@ class Pen:
         self.draw = ImageDraw.Draw(self.image)
         return self
 
-    def done(self):
-        return self.image.resize((SIDE, SIDE), Image.LANCZOS)
+    def done(self, size=None):
+        return self.image.resize((size or RENDER, size or RENDER), Image.LANCZOS)
 
 
 def smooth(points, steps=12):
@@ -589,11 +615,16 @@ ALL = MARKS + BATCH5 + BATCH6 + BATCH7 + BATCH8 + BATCH9
 MARKS_BY_SLUG = {slug: (draw, ink) for slug, _, draw, ink in ALL}
 
 
-def plate():
-    image = Image.new('RGBA', (SIDE, SIDE), (0, 0, 0, 0))
-    ImageDraw.Draw(image).rounded_rectangle(
-        [0, 0, SIDE - 1, SIDE - 1], PLATE_RADIUS, fill=PLATE)
-    return image
+def plate(size=PACKAGE, colour=PLATE):
+    """The icon's own background: one full square, opaque to every edge.
+
+    The launcher and the store both draw their own mask over a square, so an
+    artwork that rounds its own corners reads as a dark rounded square sitting
+    inside the system's, and the four transparent corners of a self-rounded plate
+    are the "transparent pixels" the UX check counts.  Square, opaque, no padded
+    border: the plate runs to all four edges.
+    """
+    return Image.new('RGBA', (size, size), colour)
 
 
 def tray_mark_door():
@@ -631,10 +662,30 @@ TRAY_MARKS = {'t-door': tray_mark_door}
 def compose(mask, ink=INK, accent=AQUA):
     """Paint a mark on the plate; a mark may come as (structure, light)."""
     main, light = mask if isinstance(mask, tuple) else (mask, None)
-    image = plate()
-    image.paste(Image.new('RGBA', (SIDE, SIDE), ink), (0, 0), main)
+    size = main.width
+    image = plate(size)
+    image.paste(Image.new('RGBA', (size, size), ink), (0, 0), main)
     if light is not None:
-        image.paste(Image.new('RGBA', (SIDE, SIDE), accent), (0, 0), light)
+        image.paste(Image.new('RGBA', (size, size), accent), (0, 0), light)
+    return image
+
+
+def foreground_layer(mask, ink=INK, accent=AQUA):
+    """The same mark with no plate under it: the layer the launcher composites.
+
+    The colour is put down solid and the mask becomes the *alpha*, rather than
+    pasting a filled image through a mask: pasting would multiply the colour by
+    the mask as well, and the launcher's own composite would then multiply it a
+    second time, so every antialiased edge would come out too dark.
+    """
+    main, light = mask if isinstance(mask, tuple) else (mask, None)
+    size = main.width
+    image = Image.new('RGBA', (size, size), ink)
+    image.putalpha(main)
+    if light is not None:
+        layer = Image.new('RGBA', (size, size), accent)
+        layer.putalpha(light)
+        image.alpha_composite(layer)
     return image
 
 
@@ -686,7 +737,7 @@ def sheet(marks=None, name='sheet'):
         canvas.paste(medium, (x, top + big + 40), medium)
         tiny = art.resize((small, small), Image.LANCZOS)
         canvas.paste(tiny, (x + mid + 16, top + big + 52), tiny)
-        art.save(OUT / f'{slug}-512.png', 'PNG', optimize=True)
+        art.save(OUT / f'{slug}-{art.width}.png', 'PNG', optimize=True)
     path = OUT / f'{name}.png'
     canvas.save(path)
     print(f'{path.relative_to(ROOT)}: {path.stat().st_size} B  ({width}x{height})')
@@ -723,7 +774,8 @@ def treatments(slug='w-letter'):
     """One mark, four surfaces: how much does the plate carry the brand?"""
     OUT.mkdir(parents=True, exist_ok=True)
     draw, _ = MARKS_BY_SLUG[slug]
-    mask = draw()
+    mark = draw()
+    main, light = mark if isinstance(mark, tuple) else (mark, None)
     plates = [
         ('原盘 白标', PLATE, INK),
         ('原盘 青标', PLATE, AQUA),
@@ -734,10 +786,10 @@ def treatments(slug='w-letter'):
     canvas = Image.new('RGB', (pad + len(plates) * (big + pad), top + big + 60), (245, 246, 247))
     goto = ImageDraw.Draw(canvas)
     for i, (label, base, ink) in enumerate(plates):
-        image = Image.new('RGBA', (SIDE, SIDE), (0, 0, 0, 0))
-        ImageDraw.Draw(image).rounded_rectangle(
-            [0, 0, SIDE - 1, SIDE - 1], PLATE_RADIUS, fill=base)
-        image.paste(Image.new('RGBA', (SIDE, SIDE), ink), (0, 0), mask)
+        image = plate(main.width, base)
+        image.paste(Image.new('RGBA', image.size, ink), (0, 0), main)
+        if light is not None:
+            image.paste(Image.new('RGBA', image.size, AQUA), (0, 0), light)
         art = image.resize((big, big), Image.LANCZOS)
         x = pad + i * (big + pad)
         canvas.paste(art, (x, top), art)
@@ -851,18 +903,128 @@ def sizes(slug='t-door'):
     print(f'{path.relative_to(ROOT)}: {path.stat().st_size} B')
 
 
+APP_ICON_COPIES = [ROOT / 'AppScope/resources/base/media/app_icon.png',
+                   ROOT / 'entry/src/main/resources/base/media/app_icon.png']
+LAYER_DIRS = [ROOT / 'AppScope/resources/base/media',
+              ROOT / 'entry/src/main/resources/base/media']
+STORE_ICON = ROOT / 'docs/img/app-icon.png'
+
+# The layered icon the launcher reads.  The name matters: the UX check looks for
+# "<ability icon resource name>.json" inside the package and reads the two media
+# names out of it.
+LAYERED_JSON = (
+    '{\n'
+    '  "layered-image": {\n'
+    '    "background": "$media:app_icon_background",\n'
+    '    "foreground": "$media:app_icon_foreground"\n'
+    '  }\n'
+    '}\n')
+
+
+def flatten(image):
+    """Paints a drawing that still has transparent corners onto the plate colour."""
+    canvas = Image.new('RGBA', image.size, PLATE)
+    canvas.alpha_composite(image.convert('RGBA'))
+    return canvas
+
+
+def flattened(image, size):
+    """The flat layer at `size`: the drawing over the plate, nothing transparent."""
+    image = flatten(image)
+    if image.size != (size, size):
+        image = image.resize((size, size), Image.LANCZOS)
+    return image
+
+
+def audit(image, size=PACKAGE):
+    """Returns an empty string for a shippable square layer, else what is wrong."""
+    problems = []
+    if image.size != (size, size):
+        problems.append(f'{image.width}x{image.height} instead of {size}x{size}')
+    low = image.convert('RGBA').getchannel('A').getextrema()[0]
+    if low != 255:
+        problems.append(f'alpha reaches {low}, so the layer has transparent pixels')
+    corners = {(x, y) for x in (0, size - 1) for y in (0, size - 1)}
+    see_through = [p for p in corners if image.convert('RGBA').getpixel(p)[3] != 255]
+    if see_through:
+        problems.append(f'{len(see_through)} see-through corner(s), so it is rounded')
+    return '; '.join(problems)
+
+
+def write_app_icon(image):
+    """Saves the flat icon: the start-window artwork and the tray derivation's source.
+
+    Both copies are written from the same bytes: writing only the module copy once
+    left the launcher on the old icon.
+    """
+    art = flattened(image, PACKAGE)
+    problems = audit(art)
+    if problems:
+        raise SystemExit(f'refusing to ship the icon: {problems}')
+    for path in APP_ICON_COPIES:
+        art.save(path, 'PNG', optimize=True)
+        print(f'{path.relative_to(ROOT)}: {path.stat().st_size} B')
+    print(f'flat icon: {art.width}x{art.height} square, alpha 255 everywhere')
+    return art
+
+
+def write_layers(foreground, background=None):
+    """Saves the layered icon: the mark on transparent, over an opaque plate.
+
+    The check reads the background layer on its own -- 512x512, square corners, no
+    pixel with ``alpha == 0`` -- and the foreground is expected to be transparent
+    around the mark, so only the background is flattened here.
+    """
+    background = background if background is not None else plate(foreground.width)
+    problems = audit(background)
+    if problems:
+        raise SystemExit(f'refusing to ship the background layer: {problems}')
+    if foreground.size != background.size:
+        raise SystemExit('foreground and background layers differ in size')
+    if foreground.convert('RGBA').getchannel('A').getextrema()[0] != 0:
+        raise SystemExit('the foreground layer has no transparent area: it is the '
+                         'plate, not the mark')
+    for folder in LAYER_DIRS:
+        for name, art in (('app_icon_foreground.png', foreground),
+                          ('app_icon_background.png', background)):
+            path = folder / name
+            art.save(path, 'PNG', optimize=True)
+            print(f'{path.relative_to(ROOT)}: {path.stat().st_size} B')
+        path = folder / 'layered_image.json'
+        path.write_text(LAYERED_JSON, encoding='utf-8')
+        print(f'{path.relative_to(ROOT)}: {path.stat().st_size} B')
+
+
+def write_store_icon(image):
+    """Saves the 1024 px upload: the store takes 1024x1024, square and opaque."""
+    art = flattened(image, STORE)
+    problems = audit(art, STORE)
+    if problems:
+        raise SystemExit(f'refusing to ship the upload: {problems}')
+    STORE_ICON.parent.mkdir(parents=True, exist_ok=True)
+    art.save(STORE_ICON, 'PNG', optimize=True)
+    print(f'{STORE_ICON.relative_to(ROOT)}: {STORE_ICON.stat().st_size} B  '
+          f'({STORE}x{STORE}, the store upload)')
+    return art
+
+
 def install(slug):
     entry = MARKS_BY_SLUG.get(slug)
     if entry is None:
         print('pick one of: ' + ', '.join(MARKS_BY_SLUG))
         return
     draw, ink = entry
-    image = compose(draw(), ink)
-    outs = [ROOT / 'AppScope/resources/base/media/app_icon.png',
-            ROOT / 'entry/src/main/resources/base/media/app_icon.png']
-    for path in outs:
-        image.save(path, 'PNG', optimize=True)
-        print(f'{path.relative_to(ROOT)}: {path.stat().st_size} B')
+    global RENDER
+
+    RENDER = PACKAGE
+    mark = draw()
+    write_layers(foreground_layer(mark, ink))
+    write_app_icon(compose(mark, ink))
+
+    # The upload is the same vectors at 1024, not the 512 blown up.
+    RENDER = STORE
+    write_store_icon(compose(draw(), ink))
+    RENDER = PACKAGE
 
     # tools/make_tray_icons.py crops the status-bar glyph out of the app icon by
     # brightness; a mark whose white part is a slab would make a heavy glyph, so
@@ -873,8 +1035,9 @@ def install(slug):
         if tray_path.exists():
             tray_path.unlink()
         return
+    OUT.mkdir(parents=True, exist_ok=True)
     mask = tray()
-    glyph = Image.new('RGBA', (SIDE, SIDE), (0xFF, 0xFF, 0xFF, 0))
+    glyph = Image.new('RGBA', (mask.width, mask.height), (0xFF, 0xFF, 0xFF, 0))
     glyph.putalpha(mask)
     glyph.save(tray_path, 'PNG', optimize=True)
     print(f'{tray_path.relative_to(ROOT)}: {tray_path.stat().st_size} B')

@@ -37,6 +37,10 @@ dist/
 sub_agents/
 todo/
 *.b64
+# scratch scripts and evidence shots written during a session; the kept copies of
+# both live in tools/ and docs/img/
+/tmp/
+/screenshots/
 
 # loose screenshots at the repository root; kept copies live in docs/img/
 /*.jpg

@@ -184,7 +184,15 @@ export class CardData {
       if (snapshot.state === 'error') {
         return 'error';
       }
-      if (snapshot.state === 'connecting' || snapshot.state === 'handshaking') {
+      if (snapshot.state === 'connecting' || snapshot.state === 'handshaking' ||
+          snapshot.state === 'retry') {
+        /*
+         * `retry` is the engine giving up on one handshake attempt and waiting
+         * out its thirty-second backoff -- a peer that is down, which is most of
+         * the time a tunnel spends not working. The app's own status pill reads
+         * every active-but-not-up state as "connecting", so the card does too; a
+         * card that said "disconnected" here was contradicting the row it opens.
+         */
         return 'starting';
       }
       if (snapshot.state === 'offline') {
@@ -193,7 +201,18 @@ export class CardData {
     }
     const desired: string = TunnelStore.desiredId();
     const asking: boolean = bound.length > 0 ? desired === bound : desired.length > 0;
-    if (asking && TunnelStore.wantedRecently()) {
+    /*
+     * A snapshot published *after* the request is the publisher answering it, so
+     * from then on the snapshot's own state is the truth and the desire is only a
+     * record of what was wanted. Before this, a start the extension never got to
+     * (it was cleared from the recents list, for one) kept the card on "connecting"
+     * for the whole grace window, because a desire without an answer looked the
+     * same as a request still on its way.
+     */
+    const answered: boolean = snapshot !== null &&
+      (bound.length === 0 || snapshot.id === bound) &&
+      snapshot.updated >= TunnelStore.desiredAt();
+    if (asking && !answered && TunnelStore.wantedRecently()) {
       // A start was asked for and the extension has not published yet: the card
       // says "connecting" instead of dropping back to idle under the user's
       // finger. The store keeps the desire for the guard and the cold start, so

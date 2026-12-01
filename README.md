@@ -111,7 +111,9 @@ $env:DEVECO_SDK_HOME = "C:\Program Files\Huawei\DevEco Studio\sdk"
 python tools\check_keepalive.py
 ```
 
-它会逐条核对工程里的约束——图标有没有从脚本生成、tray 和启动图标是不是同一张、权限有没有超标、文案有没有漏翻。当前 187 项全过。
+它会逐条核对工程里的约束——图标有没有从脚本生成、分层图和背景层的尺寸对不对、tray 和启动图标是不是同一张、桌面卡片的刷新链路在不在（两种尺寸都要在渲染函数内部读流量）、权限有没有超标、文案有没有漏翻。当前 207 项全过。
+
+图标的像素本身由 `python tools\check_icon.py` 按商店的检查方式核对（尺寸、透明度、四角、分层配置），加 `--preview` 会把上传图、加遮罩后的桌面效果和两层图一起画到 `build\icon-check.png`。
 
 ## 目录结构
 
@@ -128,12 +130,17 @@ docs/                        工程说明和截图
 
 启动图标是脚本画的，不是拼来的图：一堵墙，中间开一道拱门，门槛上横着一条光。颜色沿用原项目的那块深色底板（`#21272A`）和主题里的青色（`#76BEBD`）。
 
-`tools/icon_studio.py` 是画它的工具，`install <名字>` 一键换版本：
+系统里用的是**分层图标**：`app_icon_foreground.png`（标记，透明底）+ `app_icon_background.png`（深色底板），两层都是 512×512，由 `layered_image.json` 绑在一起；底板是**方角、整层不透明**的，圆角交给系统遮罩去切，这也是上架审核对图标的硬要求（1.0.3 正是因为单层图自带圆角和透明像素被退回）。`app_icon.png` 是同样构图的平铺版，给启动页和状态栏 / 托盘图标用。
+
+商店里上传的是 `docs/img/app-icon.png`：同样的画法渲到 1024×1024，方角、不透明。
+
+`tools/icon_studio.py` 是画它的工具，`install <名字>` 一键换版本（分层图、平铺图、上传图一次写全）：
 
 ```powershell
 python tools\icon_studio.py decide     # 画出候选，168 / 48 / 24 px 三档对照
 python tools\icon_studio.py install t-door
 python tools\make_tray_icons.py        # 顺手把状态栏 / 托盘图标切出来
+python tools\check_icon.py --preview   # 按上架检查的口径核对，并画一张对照图
 ```
 
 ## 许可
