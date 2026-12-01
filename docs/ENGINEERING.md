@@ -575,16 +575,20 @@ powershell -ExecutionPolicy Bypass -File signing\sign-package.ps1  # signs the h
 ```
 
 The signed pack lands in `build/outputs/default/wg-default-signed.app`, and the
-package that ships is copied from it to `dist/`:
+package that ships is published to `dist/` as one dated pair per release — the
+name the earlier releases there already use:
 
 | File in `dist/` | What it is |
 | --- | --- |
-| `wgate.hap` | the `entry-default.hap` carried by the signed pack — the same bytes, so the standalone hap and the store pack can never disagree |
-| `wgate.app` | the signed App Pack, what the store uploads |
-| `WGate-<version>-signed-<date>.hap` / `.app` | the dated archive of the same two files, which is what the earlier releases in `dist/` are called |
+| `WGate-<version>-signed-<yyyy-MM-dd>.app` | the signed App Pack, what the store uploads |
+| `WGate-<version>-signed-<yyyy-MM-dd>.hap` | the `entry-default.hap` carried by that pack — the same bytes, so the standalone hap and the store package can never disagree |
 
-`dist/` is not committed (see `.gitignore`); the fixed pair is always the newest
-build, the dated pair is what a release keeps. Never publish a package that has
+There is no unversioned copy in `dist/`: a file called `wgate.hap` says nothing
+about which build it is, and the next release would silently overwrite it. The
+version and the date in the name are the identity; the intermediates stay in
+`build/`, which is ignored.
+
+`dist/` is not committed (see `.gitignore`). Never publish a package that has
 not come out of `sign-package.ps1`: the installer refuses an unsigned or
 debug-signed hap (`9568322 signature verification failed due to not trusted app
 source`), and a build signed with different material cannot replace an installed

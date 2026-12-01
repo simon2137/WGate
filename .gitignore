@@ -41,7 +41,7 @@ todo/
 /tmp/
 /screenshots/
 
-# packaged releases: wgate.hap / wgate.app and their dated copies (see
+# packaged releases: WGate-<version>-signed-<date>.hap/.app (see
 # docs/ENGINEERING.md, "Packaging a release"); binaries never go in the repo
 /dist/
 
