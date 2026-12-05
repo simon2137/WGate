@@ -26,8 +26,22 @@ export class WgPeer {
     this.keepalive = keepalive;
   }
 
+  /**
+   * "host:port" for display and for wg-quick output.
+   *
+   * An IPv6 endpoint has to be bracketed: `[2001:db8::1]:51820`, not
+   * `2001:db8::1:51820`. Both are unreadable, but only the bracketed form is
+   * unambiguous — a config copied out of the app and pasted back in used to be
+   * parsed with the port glued to the address, so the tunnel then failed to
+   * resolve anything. The brackets are added here, at the one place every
+   * renderer and the exporter go through.
+   */
   endpoint(): string {
-    return this.host.length > 0 ? `${this.host}:${this.port}` : 'no endpoint';
+    if (this.host.length === 0) {
+      return 'no endpoint';
+    }
+    const v6: boolean = this.host.indexOf(':') >= 0 && !this.host.startsWith('[');
+    return v6 ? `[${this.host}]:${this.port}` : `${this.host}:${this.port}`;
   }
 
   clone(): WgPeer {

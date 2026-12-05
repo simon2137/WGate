@@ -728,6 +728,14 @@ export default class WgVpnExtAbility extends VpnExtensionAbility {
     });
   }
 
+  /**
+   * Splits `Address` into the links the tun device is given.
+   *
+   * A bare address takes wg-quick's default prefix for its family: /32 for IPv4
+   * and /128 for IPv6. The IPv6 case used to get /32, which is the mask of a
+   * network rather than of one host -- a config written as `Address = fd00::2`
+   * (no prefix, which wg-quick allows) then installed a very different route.
+   */
   private parseAddresses(spec: string): ParsedAddress[] {
     const out: ParsedAddress[] = [];
     const items = spec.split(',');
@@ -738,11 +746,13 @@ export default class WgVpnExtAbility extends VpnExtensionAbility {
       }
       const slash = value.indexOf('/');
       const addr = slash > 0 ? value.substring(0, slash) : value;
-      const prefix = slash > 0 ? Number.parseInt(value.substring(slash + 1), 10) : 32;
+      const v6: boolean = addr.indexOf(':') >= 0;
+      const implied: number = v6 ? 128 : 32;
+      const prefix = slash > 0 ? Number.parseInt(value.substring(slash + 1), 10) : implied;
       out.push({
         address: addr,
-        prefix: Number.isNaN(prefix) ? 32 : prefix,
-        family: addr.indexOf(':') >= 0 ? 2 : 1
+        prefix: Number.isNaN(prefix) ? implied : prefix,
+        family: v6 ? 2 : 1
       });
     }
     if (out.length === 0) {
@@ -761,13 +771,17 @@ export default class WgVpnExtAbility extends VpnExtensionAbility {
       }
       const slash = value.indexOf('/');
       const dest = slash > 0 ? value.substring(0, slash) : value;
-      const prefix = slash > 0 ? Number.parseInt(value.substring(slash + 1), 10) : 32;
-      const family = dest.indexOf(':') >= 0 ? 2 : 1;
+      const v6: boolean = dest.indexOf(':') >= 0;
+      // Same default as an address: a route written without a prefix is the
+      // whole family's host mask, not a /32 of an IPv6 prefix.
+      const implied: number = v6 ? 128 : 32;
+      const prefix = slash > 0 ? Number.parseInt(value.substring(slash + 1), 10) : implied;
+      const family = v6 ? 2 : 1;
       out.push({
         interface: TUN_INTERFACE,
         destination: {
           address: { address: dest, family: family },
-          prefixLength: Number.isNaN(prefix) ? 32 : prefix
+          prefixLength: Number.isNaN(prefix) ? implied : prefix
         },
         gateway: { address: family === 2 ? '::' : '0.0.0.0', family: family, port: 0 },
         hasGateway: false,
