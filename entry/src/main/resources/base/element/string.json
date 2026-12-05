@@ -29,6 +29,10 @@
       "value": "Status and traffic"
     },
     {
+      "name": "card_compact_description",
+      "value": "Tunnel state only"
+    },
+    {
       "name": "card_extension_desc",
       "value": "WGate desktop card"
     },

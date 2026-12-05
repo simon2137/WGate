@@ -29,6 +29,10 @@
       "value": "隧道状态与流量"
     },
     {
+      "name": "card_compact_description",
+      "value": "仅显示隧道状态"
+    },
+    {
       "name": "card_extension_desc",
       "value": "WGate 桌面卡片"
     },
