@@ -122,6 +122,24 @@
             "resource": "$profile:wg_card"
           }
         ]
+      },
+      {
+        // The same page, offered as a second card rather than as a setting: the
+        // launcher lists every form entry of a bundle, so "the 1x2 with the
+        // counters" sits next to the plain one in the picker and placing either
+        // leaves the other alone. Only the 1x2 size is declared -- the counters
+        // have nowhere to go in the other two, and those are already served by
+        // the entry above.
+        "name": "WgCardTrafficAbility",
+        "srcEntry": "./ets/form/WgCardTrafficAbility.ets",
+        "description": "$string:card_extension_desc",
+        "type": "form",
+        "metadata": [
+          {
+            "name": "ohos.extension.form",
+            "resource": "$profile:wg_card_traffic"
+          }
+        ]
       }
     ]
   }

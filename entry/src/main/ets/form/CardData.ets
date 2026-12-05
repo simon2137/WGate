@@ -98,7 +98,7 @@ export class CardData {
    * truth, and the reason pinning is worth doing at all.
    */
   static build(context: common.Context, size: string, colorMode: number | undefined,
-    bound: string = ''): Record<string, Object> {
+    bound: string = '', variant: string = 'simple'): Record<string, Object> {
     CardData.init(context);
     const snapshot: BridgeStatus | null = StatusBridge.read();
     const fresh: boolean = snapshot !== null && Date.now() - snapshot.updated <= FRESH_MS;
@@ -140,6 +140,15 @@ export class CardData {
       `${snapshot.peersUp}/${snapshot.peerCount}` : '';
     const rx: string = up && snapshot !== null ? formatBytes(snapshot.rxBytes) : '';
     const tx: string = up && snapshot !== null ? formatBytes(snapshot.txBytes) : '';
+    /*
+     * The 1x2 card carries the same two counters in units without the space
+     * ("1.2M" / "340K"): `↓ 1.2 MB  ↑ 340 KB` does not fit the 79 vp between the
+     * dot and the switch, and a counter that is cut off is worse than a shorter
+     * one. Both forms are computed here rather than in the card page, because the
+     * card page has no room for logic (see WgCard.ets).
+     */
+    const rxShort: string = up && snapshot !== null ? CardData.shortBytes(snapshot.rxBytes) : '';
+    const txShort: string = up && snapshot !== null ? CardData.shortBytes(snapshot.txBytes) : '';
     const uptime: string = up && snapshot !== null && snapshot.session > 0 ?
       Tr.tf('uptime: %1$s', duration(Date.now() - snapshot.session)) : '';
     // The source line is the notification's "show origin" switch, so the card and
@@ -149,6 +158,7 @@ export class CardData {
 
     return {
       'layout': size,
+      'variant': variant,
       'dark': CardData.dark(context, colorMode),
       'state': empty ? 'empty' : state,
       'stateText': empty ? '' : stateText,
@@ -157,6 +167,8 @@ export class CardData {
       'peers': peers,
       'rx': rx,
       'tx': tx,
+      'rxShort': rxShort,
+      'txShort': txShort,
       'uptime': uptime,
       'origin': origin,
       'endpoint': endpoint,
@@ -292,6 +304,33 @@ export class CardData {
       return Tr.t('No network');
     }
     return Tr.t('Disconnected');
+  }
+
+  /**
+   * "1.2M" / "340K": the 1x2 card's counters, without the unit word.
+   *
+   * One decimal below ten, none above it -- below ten the number is what the eye
+   * reads ("1.2M"), above it the decimal is noise ("12M" is what people say, not
+   * "12.4M"). The letters are the ones `formatBytes` uses, so the same figure is
+   * never spelled two ways between the sizes.
+   */
+  private static shortBytes(bytes: number): string {
+    if (bytes < 1024) {
+      return `${bytes} B`;
+    }
+    if (bytes < 1024 * 1024) {
+      return CardData.shortUnit(bytes / 1024) + 'K';
+    }
+    if (bytes < 1024 * 1024 * 1024) {
+      return CardData.shortUnit(bytes / (1024 * 1024)) + 'M';
+    }
+    return CardData.shortUnit(bytes / (1024 * 1024 * 1024)) + 'G';
+  }
+
+  /** 1.2 / 12 / 340: one decimal below ten, a whole number above it. */
+  private static shortUnit(value: number): string {
+    const text: string = value < 10 ? value.toFixed(1) : `${Math.round(value)}`;
+    return text.endsWith('.0') ? text.substring(0, text.length - 2) : text;
   }
 
   /**

@@ -29,6 +29,14 @@
       "value": "不打开应用也能看到隧道、流量，并一键开关"
     },
     {
+      "name": "card_traffic_display_name",
+      "value": "流量"
+    },
+    {
+      "name": "card_traffic_description",
+      "value": "1×2 尺寸，开关旁边直接显示上下行流量"
+    },
+    {
       "name": "card_extension_desc",
       "value": "WGate 桌面卡片"
     },

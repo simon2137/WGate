@@ -29,6 +29,14 @@
       "value": "The tunnel, its traffic and its switch, without opening the app"
     },
     {
+      "name": "card_traffic_display_name",
+      "value": "Traffic"
+    },
+    {
+      "name": "card_traffic_description",
+      "value": "Down and up traffic next to the switch, in the 1x2 size"
+    },
+    {
       "name": "card_extension_desc",
       "value": "WGate desktop card"
     },

@@ -17,6 +17,7 @@ let storage: LocalStorage = new LocalStorage();
 @Component
 struct WgCard {
   @LocalStorageProp('layout') cardSize: string = '2x2';
+  @LocalStorageProp('variant') variant: string = 'simple';
   @LocalStorageProp('dark') dark: boolean = true;
   @LocalStorageProp('state') state: string = 'down';
   @LocalStorageProp('name') name: string = '';
@@ -25,6 +26,8 @@ struct WgCard {
   @LocalStorageProp('peers') peers: string = '';
   @LocalStorageProp('rx') rx: string = '';
   @LocalStorageProp('tx') tx: string = '';
+  @LocalStorageProp('rxShort') rxShort: string = '';
+  @LocalStorageProp('txShort') txShort: string = '';
   @LocalStorageProp('uptime') uptime: string = '';
   @LocalStorageProp('origin') origin: string = '';
   @LocalStorageProp('endpoint') endpoint: string = '';
@@ -440,6 +443,13 @@ struct WgCard {
     .alignItems(VerticalAlign.Center)
   }
 
+  /**
+   * The plain 1x2 pill: the state word and the switch, nothing else.
+   *
+   * Two providers place 1x2 cards (`WgCardAbility` and `WgCardTrafficAbility`),
+   * so this layout is not a stepping stone towards the traffic one -- it stays
+   * exactly as it always was, and a desktop that already has one keeps it.
+   */
   @Builder
   private compact() {
     Row() {
@@ -459,6 +469,76 @@ struct WgCard {
     .height('100%')
     .padding({ left: 10, right: 10 })
     .alignItems(VerticalAlign.Center)
+  }
+
+  /**
+   * The traffic 1x2 pill: the state word with the two counters under it.
+   *
+   * It is the only size that carries traffic without a tunnel name, so the state
+   * word stays: "connected" is the claim a user forgives least when it is wrong
+   * (this card said so once after the extension had been torn down), and colour
+   * alone does not make that claim legible. The counters are the compact units
+   * from `CardData.shortBytes`; `↓ 1.2 MB  ↑ 340 KB` does not fit beside them.
+   */
+  @Builder
+  private compactTraffic() {
+    Row() {
+      this.dot(8)
+      Column() {
+        Text(this.stateText)
+          .fontSize(11)
+          .fontColor(this.stateColor())
+          .fontWeight(FontWeight.Medium)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (this.state === 'up') {
+          this.trafficCompact()
+        }
+      }
+      .layoutWeight(1)
+      .margin({ left: 7 })
+      .alignItems(HorizontalAlign.Start)
+      .onClick(() => {
+        this.openApp();
+      })
+      this.powerButton(32)
+    }
+    .width('100%')
+    .height('100%')
+    .padding({ left: 10, right: 10 })
+    .alignItems(VerticalAlign.Center)
+  }
+
+  /**
+   * The 1x2 card's counters: one line, compact units.
+   *
+   * Read from the props inside the builder, for the same reason `counters()` and
+   * `traffic()` are: an '@Builder' handed its values by argument is not re-run
+   * when they change, so the numbers would stay at their first paint.
+   */
+  @Builder
+  private trafficCompact() {
+    Row() {
+      Text('↓')
+        .fontSize(10)
+        .fontColor(this.muted())
+      Text(this.rxShort)
+        .fontSize(10)
+        .fontColor(this.valueColor())
+        .margin({ left: 3 })
+        .maxLines(1)
+      Text('↑')
+        .fontSize(10)
+        .fontColor(this.muted())
+        .margin({ left: 8 })
+      Text(this.txShort)
+        .fontSize(10)
+        .fontColor(this.valueColor())
+        .margin({ left: 3 })
+        .maxLines(1)
+    }
+    .alignItems(VerticalAlign.Center)
+    .margin({ top: 2 })
   }
 
   @Builder
@@ -566,6 +646,8 @@ struct WgCard {
       Column() {
         if (this.state === 'empty') {
           this.empty()
+        } else if (this.cardSize === '1x2' && this.variant === 'traffic') {
+          this.compactTraffic()
         } else if (this.cardSize === '1x2') {
           this.compact()
         } else if (this.cardSize === '2x4') {

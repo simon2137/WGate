@@ -98,7 +98,7 @@ export class CardRefresh {
       }
       try {
         const data: Record<string, Object> = CardData.build(context, size,
-          colorMode, forms[formId].tunnel);
+          colorMode, forms[formId].tunnel, forms[formId].variant);
         await formProvider.updateForm(formId, formBindingData.createFormBindingData(data));
         CardRefresh.nextTick(formId, data);
       } catch (err) {
@@ -135,7 +135,7 @@ export class CardRefresh {
       }
       try {
         const data: Record<string, Object> = CardData.build(context, size,
-          colorMode, forms[formId].tunnel);
+          colorMode, forms[formId].tunnel, forms[formId].variant);
         formProvider.updateForm(formId, formBindingData.createFormBindingData(data))
           .catch((err: BusinessError) => {
             hilog.warn(DOMAIN, TAG, `final update ${formId} failed: ${err.code}`);

@@ -747,6 +747,19 @@ whichever process asks.
 | Switch | `postCardAction({action:'call', method:'cardToggle'})`, so the tap starts the ability without a window; the rest of the card is a `router` action |
 | Pinning | Long press → Edit opens `pages/CardConfig`, which writes the tunnel id through `CardRegistry` |
 
+Two faces of the 1x2 are offered, and both are kept. The plain one is the state
+word and the switch; the traffic one puts `↓ 1.2M ↑ 340K` on a second line in
+compact units (`CardData.shortBytes` — one decimal below ten, none above it, the
+same letters `formatBytes` uses). They are **two form entries**
+(`WgCardAbility` → `wg_card`, `WgCardTrafficAbility` → `wg_card_traffic`), not a
+setting, because a form entry is what the launcher's picker lists: placing one
+leaves the other alone, and a desktop that already has the plain card keeps it.
+`WgCardTrafficAbility` only overrides `variant()`, so the size hand-off, the
+registry and the refresh stay in one place. Which face a card has is written into
+`card_forms.json` (`variant`) — the app process that pushes after a switch gets
+only the launcher's form id and would otherwise paint the plain 1x2 over the
+traffic one.
+
 Three rules keep the card honest. The first two came from a 2x4 card that showed
 "正在连接" with its switch in the bottom-right corner; the third and the answered
 half of the second came from 1.0.3's review — "the card does not show the traffic
