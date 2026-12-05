@@ -448,7 +448,10 @@ struct WgCard {
    *
    * Two providers place 1x2 cards (`WgCardAbility` and `WgCardTrafficAbility`),
    * so this layout is not a stepping stone towards the traffic one -- it stays
-   * exactly as it always was, and a desktop that already has one keeps it.
+   * as it always was, and a desktop that already has one keeps it. The right
+   * margin is the one addition, for the same reason the traffic pill has one: a
+   * long state word ("Connected") was reaching into the switch's halo, and the
+   * reserved 8 vp is invisible while the word is short.
    */
   @Builder
   private compact() {
@@ -457,8 +460,10 @@ struct WgCard {
       Text(this.stateText)
         .fontSize(12)
         .fontColor(this.stateColor())
-        .margin({ left: 7 })
+        .margin({ left: 7, right: 8 })
         .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .flexShrink(1)
         .onClick(() => {
           this.openApp();
         })
@@ -479,6 +484,13 @@ struct WgCard {
    * (this card said so once after the extension had been torn down), and colour
    * alone does not make that claim legible. The counters are the compact units
    * from `CardData.shortBytes`; `↓ 1.2 MB  ↑ 340 KB` does not fit beside them.
+   *
+   * The right margin is the point: `layoutWeight(1)` gives the text the space
+   * between the dot and the switch's *box*, and the switch's halo fills that box,
+   * so a line that used its last pixel looked like it was touching the button
+   * (measured: `↓ 1.2M ↑ 340K` came to 77.4 vp of the 78 vp it was given). The
+   * column now stops 8 vp early and its lines are allowed to shrink, so the
+   * counters end before the halo instead of running under it.
    */
   @Builder
   private compactTraffic() {
@@ -489,6 +501,7 @@ struct WgCard {
           .fontSize(11)
           .fontColor(this.stateColor())
           .fontWeight(FontWeight.Medium)
+          .width('100%')
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         if (this.state === 'up') {
@@ -496,7 +509,7 @@ struct WgCard {
         }
       }
       .layoutWeight(1)
-      .margin({ left: 7 })
+      .margin({ left: 6, right: 8 })
       .alignItems(HorizontalAlign.Start)
       .onClick(() => {
         this.openApp();
@@ -515,6 +528,12 @@ struct WgCard {
    * Read from the props inside the builder, for the same reason `counters()` and
    * `traffic()` are: an '@Builder' handed its values by argument is not re-run
    * when they change, so the numbers would stay at their first paint.
+   *
+   * The four texts are the whole width they were given: the arrow sits right
+   * against its number (the glyph's own side bearing is the gap) and only the
+   * two directions are separated. With the values free to shrink, a card too
+   * narrow for `↓ 12.3G ↑ 1.4G` ellipsises a number instead of pushing the line
+   * into the switch.
    */
   @Builder
   private trafficCompact() {
@@ -522,21 +541,26 @@ struct WgCard {
       Text('↓')
         .fontSize(10)
         .fontColor(this.muted())
+        .flexShrink(0)
       Text(this.rxShort)
         .fontSize(10)
         .fontColor(this.valueColor())
-        .margin({ left: 3 })
         .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .flexShrink(1)
       Text('↑')
         .fontSize(10)
         .fontColor(this.muted())
-        .margin({ left: 8 })
+        .margin({ left: 5 })
+        .flexShrink(0)
       Text(this.txShort)
         .fontSize(10)
         .fontColor(this.valueColor())
-        .margin({ left: 3 })
         .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .flexShrink(1)
     }
+    .width('100%')
     .alignItems(VerticalAlign.Center)
     .margin({ top: 2 })
   }
