@@ -18,8 +18,8 @@
 
 ## English
 
-1. A new 1x2 traffic desktop card (listed under the same name as the other cards): the first line is the connection state, the second the down and up counters (↓ 1.2M ↑ 340K, live every two seconds), with the connect switch still on the right — the tunnel's traffic without opening the app.
-2. Fixed the background keep-alive on desktop (PC / 2-in-1): the long-running task used to be requested only when the app went to the background, which a close-to-tray never does — once the process was frozen, a tunnel the system reclaimed stayed dead and the card still said "Connected". While a tunnel is up or reconnecting the task is now held from the moment it connects, re-asserted when the window is put aside, minimised or changes state, and given back as soon as the tunnel stops. Both the app and the tunnel extension also write a liveness line at a fixed interval, so a silent drop now reads in the log as "the process was frozen" or "the extension was reclaimed".
-3. Two small IPv6 tunnel fixes: an endpoint used to be copied out without its brackets and then parsed back as the wrong host name; and an address written without a prefix (Address = fd00::2) used to reach the tun as /32 instead of IPv6's /128.
+1. A new 1x2 traffic card (same name as the other cards): the state word on top, the down and up counters (↓ 1.2M ↑ 340K) below, refreshed every two seconds, with the switch on the right.
+2. Fixed the desktop (PC / 2-in-1) keep-alive: the long-running task was requested only when the app went to the background, which a close-to-tray never does, so a reclaimed tunnel stayed dead behind a card that still said "Connected". It is now held from connect, re-asserted when the window is put aside, and given back when the tunnel stops; both processes also write a liveness line at a fixed interval, so a silent drop shows in the log.
+3. Two small IPv6 fixes: a copied configuration keeps the endpoint's brackets, so pasting it back no longer folds the port into the host name; and an address written without a prefix (fd00::2) gets IPv6's /128 instead of /32.
 
 Questions or suggestions? Email the author (273156878@qq.com). Thanks for using WGate!
