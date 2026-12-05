@@ -574,26 +574,26 @@ devecocli build --build-mode release --assemble-type assembleApp   # unsigned .a
 powershell -ExecutionPolicy Bypass -File signing\sign-package.ps1  # signs the hap and the app, verifies both
 ```
 
-The signed pack lands in `build/outputs/default/wg-default-signed.app`, and the
-package that ships is published to `dist/` as one dated pair per release — the
-name the earlier releases there already use:
+`dist/` carries exactly two files per release, and they are the two that have a
+destination:
 
-| File in `dist/` | What it is |
-| --- | --- |
-| `WGate-<version>-signed-<yyyy-MM-dd>.app` | the signed App Pack, what the store uploads |
-| `WGate-<version>-signed-<yyyy-MM-dd>.hap` | the `entry-default.hap` carried by that pack — the same bytes, so the standalone hap and the store package can never disagree |
+| File in `dist/` | What it is | Who it is for |
+| --- | --- | --- |
+| `WGate-<version>-unsigned-<yyyy-MM-dd>.hap` | the module hap before signing, straight out of `entry/build/` | whoever signs with their own certificate: `hap-sign-tool`, a CI key, or DevEco's automatic signing |
+| `WGate-<version>-signed-<yyyy-MM-dd>.app` | the signed App Pack | the store upload |
 
-There is no unversioned copy in `dist/`: a file called `wgate.hap` says nothing
-about which build it is, and the next release would silently overwrite it. The
-version and the date in the name are the identity; the intermediates stay in
-`build/`, which is ignored.
+Nothing else is published: the signed hap is what the signed `.app` already
+carries, and an unsigned `.app` is a package nobody can hand to a device or a
+store. There is no unversioned copy either — a file called `wgate.hap` says
+nothing about which build it is, and the next release would silently overwrite
+it. The version and the date in the name are the identity; the intermediates
+stay in `build/`, which is ignored.
 
-`dist/` is not committed (see `.gitignore`). Never publish a package that has
-not come out of `sign-package.ps1`: the installer refuses an unsigned or
-debug-signed hap (`9568322 signature verification failed due to not trusted app
-source`), and a build signed with different material cannot replace an installed
-one of the same bundle (`9568332 install sign info inconsistent`) until that app
-is removed.
+`dist/` is not committed (see `.gitignore`). A hap that has not been signed
+cannot be installed: the installer refuses it (`9568322 signature verification
+failed due to not trusted app source`), and a build signed with different
+material cannot replace an installed one of the same bundle (`9568332 install
+sign info inconsistent`) until that app is removed.
 
 ### A tunnel that dies while the app is away
 

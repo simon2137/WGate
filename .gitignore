@@ -41,7 +41,7 @@ todo/
 /tmp/
 /screenshots/
 
-# packaged releases: WGate-<version>-signed-<date>.hap/.app (see
+# packaged releases: one unsigned hap and one signed app per version (see
 # docs/ENGINEERING.md, "Packaging a release"); binaries never go in the repo
 /dist/
 

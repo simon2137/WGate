@@ -66,11 +66,19 @@ WGate 是一个 **HarmonyOS（鸿蒙）上的 WireGuard 客户端**。它的用�
 
 **方式二：装现成的安装包**
 
+`dist\` 里每次发布给两个文件：
+
+- `WGate-<版本>-unsigned-<日期>.hap` —— **未签名**的 hap，要先用**你自己的**证书签一次；
+- `WGate-<版本>-signed-<日期>.app` —— 已签名的 App Pack，给应用市场提审用。
+
+签名之后装机：
+
 ```powershell
-hdc install -r dist\WGate-<版本>-signed-<日期>.hap     # 例如 WGate-1.0.6-signed-2026-12-01.hap
+# 用 hap-sign-tool（或用 DevEco 打开本工程、走自动签名）签这一步
+hdc install -r WGate-<版本>-signed-<日期>.hap     # 例子：WGate-1.0.6-signed-2026-12-05.hap
 ```
 
-前提是这个 `.hap` 已经用**你自己的**签名证书签过。仓库里不附带签名文件，未签名的包系统会直接拒绝安装。
+仓库里不附带签名文件，未签名的 hap 系统会直接拒绝安装（`9568322`）；已经装过别的证书签的同名应用时，要先卸载（`9568332`）。
 
 ## 第一次使用
 

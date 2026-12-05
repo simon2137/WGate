@@ -7,6 +7,8 @@
 
 流量数字是累计值：10 以下保留一位小数（`1.2M`），10 以上取整（`340K`），单位进位到 K / M / G；只有隧道连接时出现，断开或正在连接时回落为状态词，与 2×2 / 2×4 卡片的规则相同。
 
+3. 支持 **IPv6 隧道**：地址、DNS、AllowedIPs、端点都可以是 IPv6（端点写成 `[2001:db8::1]:51820`）。顺带修了两个小问题：复制出来的配置里 IPv6 端点以前漏了方括号，粘回去会解析成错误的主机名；只写地址、不写前缀时（如 `Address = fd00::2`）以前按 /32 下发，现在按 IPv6 的 /128。
+
 使用过程中有任何问题或建议，欢迎给作者发邮件（273156878@qq.com），感谢支持。
 
 ## 繁體中文
@@ -16,6 +18,8 @@
 
 流量數字是累計值：10 以下保留一位小數（`1.2M`），10 以上取整（`340K`），單位進位到 K / M / G；只有隧道連線時出現，中斷或正在連線時回落為狀態詞，與 2×2 / 2×4 卡片的規則相同。
 
+3. 支援 **IPv6 隧道**：位址、DNS、AllowedIPs、端點都可以是 IPv6（端點寫成 `[2001:db8::1]:51820`）。順帶修了兩個小問題：複製出來的設定裡 IPv6 端點以前少了方括號，貼回去會解析成錯誤的主機名稱；只寫位址、不寫前綴時（如 `Address = fd00::2`）以前以 /32 下發，現在以 IPv6 的 /128。
+
 使用過程中有任何問題或建議，歡迎寄信給作者（273156878@qq.com），感謝支持。
 
 ## English
@@ -24,5 +28,7 @@
 2. **Background keep-alive fixed on desktop (PC / 2-in-1)**: the long-running task used to be requested only when the app went to the background, which a close-to-tray never does — once the process was frozen, a tunnel the system reclaimed stayed dead and the card still said "Connected". While a tunnel is up or reconnecting the task is now held from the moment it connects, re-asserted when the window is put aside, minimised or changes state, and given back as soon as the tunnel stops. Both the app and the tunnel extension also write a liveness line at a fixed interval, so a silent drop is now readable in the log as "the process was frozen" or "the extension was reclaimed".
 
 The counters are cumulative: one decimal below ten (`1.2M`), a whole number above it (`340K`), carried up to K / M / G. They appear only while the tunnel is up and fall back to the state word when it is down or still connecting, exactly as the 2x2 and 2x4 cards do.
+
+3. **IPv6 tunnels** are supported end to end: the address, DNS, allowed IPs and endpoint can all be IPv6 (write the endpoint as `[2001:db8::1]:51820`). Two small fixes came with it: an IPv6 endpoint used to be copied out without its brackets, which then parsed back as the wrong host name; and an address written without a prefix (`Address = fd00::2`) used to go to the tun as `/32` instead of IPv6's `/128`.
 
 Questions or suggestions? Email the author (273156878@qq.com). Thanks for using WGate!
