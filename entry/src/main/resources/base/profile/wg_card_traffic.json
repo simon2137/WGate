@@ -3,7 +3,7 @@
     {
       "name": "wg_card_traffic",
       "displayName": "$string:card_traffic_display_name",
-      "description": "$string:card_traffic_description",
+      "description": "$string:card_description",
       "src": "./ets/form/WgCard.ets",
       "uiSyntax": "arkts",
       "window": {

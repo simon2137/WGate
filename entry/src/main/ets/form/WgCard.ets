@@ -479,37 +479,42 @@ struct WgCard {
   /**
    * The traffic 1x2 pill: the state word with the two counters under it.
    *
-   * It is the only size that carries traffic without a tunnel name, so the state
-   * word stays: "connected" is the claim a user forgives least when it is wrong
-   * (this card said so once after the extension had been torn down), and colour
-   * alone does not make that claim legible. The counters are the compact units
-   * from `CardData.shortBytes`; `↓ 1.2 MB  ↑ 340 KB` does not fit beside them.
+   * The dot belongs to the state row, not to the card: it marks *that* word, and
+   * centring it on the whole pill left it hanging between the two lines. Putting
+   * it in the row also gives the counters the full width of the column -- they
+   * start under the dot instead of beside it, which is 20 vp more room and the
+   * reason `↓ 12.3G ↑ 1.4G` now fits without being cut.
    *
-   * The right margin is the point: `layoutWeight(1)` gives the text the space
-   * between the dot and the switch's *box*, and the switch's halo fills that box,
-   * so a line that used its last pixel looked like it was touching the button
-   * (measured: `↓ 1.2M ↑ 340K` came to 77.4 vp of the 78 vp it was given). The
-   * column now stops 8 vp early and its lines are allowed to shrink, so the
-   * counters end before the halo instead of running under it.
+   * The counters are the compact units from `CardData.shortBytes`;
+   * `↓ 1.2 MB  ↑ 340 KB` does not fit. The right margin keeps the switch's halo
+   * out of the text: `layoutWeight(1)` gives the column the space up to the
+   * switch's box, and the halo fills that box.
    */
   @Builder
   private compactTraffic() {
     Row() {
-      this.dot(8)
       Column() {
-        Text(this.stateText)
-          .fontSize(11)
-          .fontColor(this.stateColor())
-          .fontWeight(FontWeight.Medium)
-          .width('100%')
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Row() {
+          this.dot(8)
+          Text(this.stateText)
+            .fontSize(11)
+            .fontColor(this.stateColor())
+            .fontWeight(FontWeight.Medium)
+            .margin({ left: 7 })
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .flexShrink(1)
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+
         if (this.state === 'up') {
           this.trafficCompact()
         }
       }
       .layoutWeight(1)
-      .margin({ left: 6, right: 8 })
+      .margin({ right: 8 })
+      .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Start)
       .onClick(() => {
         this.openApp();
@@ -523,17 +528,17 @@ struct WgCard {
   }
 
   /**
-   * The 1x2 card's counters: one line, compact units.
+   * The 1x2 card's counters: one line, compact units, never cut.
    *
    * Read from the props inside the builder, for the same reason `counters()` and
    * `traffic()` are: an '@Builder' handed its values by argument is not re-run
    * when they change, so the numbers would stay at their first paint.
    *
-   * The four texts are the whole width they were given: the arrow sits right
-   * against its number (the glyph's own side bearing is the gap) and only the
-   * two directions are separated. With the values free to shrink, a card too
-   * narrow for `↓ 12.3G ↑ 1.4G` ellipsises a number instead of pushing the line
-   * into the switch.
+   * One string per direction with the arrow in front: the arrow's own side
+   * bearing is the gap, and only the two directions are separated. The width is
+   * the whole column (see `compactTraffic`), about 91 vp on a 159 vp card, which
+   * is what makes a full number fit -- a counter that is cut off tells the user
+   * less than no counter at all.
    */
   @Builder
   private trafficCompact() {
@@ -541,24 +546,18 @@ struct WgCard {
       Text('↓')
         .fontSize(10)
         .fontColor(this.muted())
-        .flexShrink(0)
       Text(this.rxShort)
         .fontSize(10)
         .fontColor(this.valueColor())
         .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .flexShrink(1)
       Text('↑')
         .fontSize(10)
         .fontColor(this.muted())
-        .margin({ left: 5 })
-        .flexShrink(0)
+        .margin({ left: 6 })
       Text(this.txShort)
         .fontSize(10)
         .fontColor(this.valueColor())
         .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .flexShrink(1)
     }
     .width('100%')
     .alignItems(VerticalAlign.Center)

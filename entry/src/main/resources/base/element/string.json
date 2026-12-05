@@ -33,10 +33,6 @@
       "value": "Traffic"
     },
     {
-      "name": "card_traffic_description",
-      "value": "Down and up traffic next to the switch, in the 1x2 size"
-    },
-    {
       "name": "card_extension_desc",
       "value": "WGate desktop card"
     },
