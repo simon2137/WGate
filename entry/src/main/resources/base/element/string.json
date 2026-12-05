@@ -29,10 +29,6 @@
       "value": "Status and traffic"
     },
     {
-      "name": "card_traffic_display_name",
-      "value": "Traffic"
-    },
-    {
       "name": "card_extension_desc",
       "value": "WGate desktop card"
     },

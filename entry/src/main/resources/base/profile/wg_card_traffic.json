@@ -2,7 +2,7 @@
   "forms": [
     {
       "name": "wg_card_traffic",
-      "displayName": "$string:card_traffic_display_name",
+      "displayName": "$string:card_display_name",
       "description": "$string:card_description",
       "src": "./ets/form/WgCard.ets",
       "uiSyntax": "arkts",
