@@ -1108,6 +1108,7 @@ struct Index {
           .swipeAction({ end: { builder: () => { this.deleteAction(tunnel) } } })
         }, (tunnel: WgTunnel) => `${tunnel.id}-${this.toggleEpoch}`)
       }
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .width('100%')
       .layoutWeight(1)
       .scrollBar(BarState.Off)
@@ -1933,6 +1934,7 @@ struct Index {
           .swipeAction({ end: { builder: () => { this.deleteAction(tunnel) } } })
         }, (tunnel: WgTunnel) => `${tunnel.id}-${this.toggleEpoch}`)
       }
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .width('100%')
       .layoutWeight(1)
       .lanes(this.isMedium ? 2 : 1, 12)

@@ -1118,6 +1118,7 @@ export struct TunnelsView {
             }
           }, (tunnel: WgTunnel) => this.rowKey(tunnel))
         }
+        .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
         .width('100%')
         .layoutWeight(1)
         .scrollBar(BarState.Off)

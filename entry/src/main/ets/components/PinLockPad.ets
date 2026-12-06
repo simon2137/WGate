@@ -106,6 +106,7 @@ export struct PinLockPad {
           })
         }, (key: string) => key)
       }
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .columnsTemplate('1fr 1fr 1fr')
       .rowsGap(14)
       .columnsGap(20)
