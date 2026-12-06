@@ -733,8 +733,9 @@ Three limits are worth stating, because they are the platform's and not choices:
 
 ### The desktop card
 
-The card is a form: three sizes (`1*2`, `2*2`, `2*4`) declared in
-`resources/base/profile/wg_card.json`, and one ArkTS page (`ets/form/WgCard.ets`)
+The card is a form: two sizes (`2*2`, `2*4`) declared in
+`resources/base/profile/wg_card.json` — the `1*2` is its own entry, the traffic
+card described below — and one ArkTS page (`ets/form/WgCard.ets`)
 that reads `layout` out of its binding data and paints the compact, square or wide
 arrangement. A card runs a stripped runtime, so the page has no catalogue, no store
 and no engine of its own: every word and number arrives from `CardData`, built in
@@ -747,13 +748,15 @@ whichever process asks.
 | Switch | `postCardAction({action:'call', method:'cardToggle'})`, so the tap starts the ability without a window; the rest of the card is a `router` action |
 | Pinning | Long press → Edit opens `pages/CardConfig`, which writes the tunnel id through `CardRegistry` |
 
-Two faces of the 1x2 are offered, and both are kept. The plain one is the state
-word and the switch; the traffic one puts `↓ 1.2M ↑ 340K` on a second line in
-compact units (`CardData.shortBytes` — one decimal below ten, none above it, the
-same letters `formatBytes` uses). They are **two form entries**
-(`WgCardAbility` → `wg_card`, `WgCardTrafficAbility` → `wg_card_traffic`), not a
-setting, because a form entry is what the launcher's picker lists: placing one
-leaves the other alone, and a desktop that already has the plain card keeps it.
+Two faces of the 1x2 exist, and only the traffic one is offered. `wg_card_traffic`
+puts `↓ 1.2M ↑ 340K` on a second line in compact units (`CardData.shortBytes` —
+one decimal below ten, none above it, the same letters `formatBytes` uses); the
+plain face — the state word and the switch, nothing else — is no longer reachable
+from the picker, since 1.0.6 keeps a single 1x2, but the renderer still draws it
+for a card placed before that: the launcher can keep a placed card after its entry
+stops declaring the size, and a card that cannot be re-added should not lose its
+layout. It is a separate form entry (`WgCardTrafficAbility` → `wg_card_traffic`)
+rather than a setting, because a form entry is what the picker lists.
 `WgCardTrafficAbility` only overrides `variant()`, so the size hand-off, the
 registry and the refresh stay in one place. Which face a card has is written into
 `card_forms.json` (`variant`) — the app process that pushes after a switch gets
