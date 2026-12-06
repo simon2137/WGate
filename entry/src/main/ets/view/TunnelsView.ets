@@ -518,6 +518,17 @@ export struct TunnelsView {
         .layoutWeight(1)
 
         if (!this.selecting) {
+          // A switch on its own reads as the only thing the row does, and the
+          // page behind the row is never found: the chevron sits between the
+          // text and the switch, the same pairing `SurfaceRow` uses for a row
+          // that both toggles and opens a page.
+          Image($r('app.media.ic_chevron_down'))
+            .width(20)
+            .height(20)
+            .fillColor(Palette.MUTED)
+            .rotate({ angle: 270 })
+            .margin({ left: 6, right: 2 })
+            .draggable(false)
           Toggle({ type: ToggleType.Switch, isOn: this.running(tunnel) })
             .selectedColor(Palette.PRIMARY)
             .switchPointColor(Palette.SURFACE)
