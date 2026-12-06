@@ -98,7 +98,7 @@ export class CardData {
    * truth, and the reason pinning is worth doing at all.
    */
   static build(context: common.Context, size: string, colorMode: number | undefined,
-    bound: string = '', variant: string = 'simple'): Record<string, Object> {
+    bound: string = ''): Record<string, Object> {
     CardData.init(context);
     const snapshot: BridgeStatus | null = StatusBridge.read();
     const fresh: boolean = snapshot !== null && Date.now() - snapshot.updated <= FRESH_MS;
@@ -158,7 +158,6 @@ export class CardData {
 
     return {
       'layout': size,
-      'variant': variant,
       'dark': CardData.dark(context, colorMode),
       'state': empty ? 'empty' : state,
       'stateText': empty ? '' : stateText,

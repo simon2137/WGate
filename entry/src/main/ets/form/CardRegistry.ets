@@ -34,8 +34,6 @@ export interface CardEntry {
   size: string;
   /** The tunnel this card is pinned to, '' to follow the current session. */
   tunnel: string;
-  /** 'simple' | 'traffic': which face the provider that placed it builds. */
-  variant: string;
 }
 
 export class CardRegistry {
@@ -94,20 +92,6 @@ export class CardRegistry {
   }
 
   /**
-   * Which face a card was placed with: 'simple' (the plain card) or 'traffic'
-   * (the 1x2 that also carries the counters).
-   *
-   * It has to live here rather than in the card page: a push made by the app
-   * process gets only the launcher's form id, and the two faces are built by two
-   * different providers, so without this record the app would paint the plain
-   * 1x2 over a traffic card on the first switch it flips.
-   */
-  static variantOf(formId: string): string {
-    const entry: CardEntry | null = CardRegistry.entryOf(formId);
-    return entry === null || entry.variant.length === 0 ? 'simple' : entry.variant;
-  }
-
-  /**
    * Whether a string names one of the three layouts the card page can paint.
    *
    * The page only ever checks for '2x4' and '1x2' and takes the square layout for
@@ -117,23 +101,15 @@ export class CardRegistry {
     return size === '1x2' || size === '2x2' || size === '2x4';
   }
 
-  /**
-   * Records a card that was just placed, or that changed size.
-   *
-   * `variant` is only passed by `onAddForm`, which is the one callback that knows
-   * which provider placed the card; a resize or a refresh keeps what the record
-   * already says.
-   */
-  static put(formId: string, size: string, variant: string = ''): void {
+  /** Records a card that was just placed, or that changed size. */
+  static put(formId: string, size: string): void {
     if (formId.length === 0 || !CardRegistry.knownSize(size) || Diag.directory().length === 0) {
       return;
     }
     const map: Record<string, CardEntry> = CardRegistry.list();
     const existing: CardEntry | undefined = map[formId];
     const tunnel: string = existing === undefined ? '' : existing.tunnel;
-    const face: string = variant.length > 0 ? variant :
-      (existing === undefined ? 'simple' : existing.variant);
-    map[formId] = { size: size, tunnel: tunnel, variant: face };
+    map[formId] = { size: size, tunnel: tunnel };
     CardRegistry.write(CardRegistry.bounded(map, formId));
   }
 
@@ -167,10 +143,10 @@ export class CardRegistry {
         if (Object.keys(map).length >= MAX_FORMS) {
           continue;
         }
-        map[id] = { size: size, tunnel: '', variant: 'simple' };
+        map[id] = { size: size, tunnel: '' };
         changed = true;
       } else if (existing.size !== size) {
-        map[id] = { size: size, tunnel: existing.tunnel, variant: existing.variant };
+        map[id] = { size: size, tunnel: existing.tunnel };
         changed = true;
       }
     }
@@ -191,7 +167,7 @@ export class CardRegistry {
     // registry already knows and leaves the size unknown when it knows nothing,
     // which the push path treats as "do not paint this card yet".
     const size: string = existing === undefined ? '' : existing.size;
-    map[formId] = { size: size, tunnel: tunnelId, variant: existing === undefined ? 'simple' : existing.variant };
+    map[formId] = { size: size, tunnel: tunnelId };
     CardRegistry.write(map);
   }
 
@@ -241,19 +217,19 @@ export class CardRegistry {
       const key: string = keys[i];
       const value: Object = raw[key];
       if (typeof value === 'string') {
-        out[key] = { size: value as string, tunnel: '', variant: 'simple' };
+        out[key] = { size: value as string, tunnel: '' };
         continue;
       }
       const fields = value as Record<string, Object>;
       const size: Object | undefined = fields['size'];
       const tunnel: Object | undefined = fields['tunnel'];
-      const variant: Object | undefined = fields['variant'];
       out[key] = {
         // A missing size stays missing. Older builds wrote the default here, which
-        // is the guess that repainted the wide card square.
+        // is the guess that repainted the wide card square. A `variant` field
+        // written by an earlier build is simply ignored: the card has one 1x2
+        // face now, so there is nothing for it to select.
         size: size === undefined || size === null ? '' : size.toString(),
-        tunnel: tunnel === undefined || tunnel === null ? '' : tunnel.toString(),
-        variant: variant === undefined || variant === null ? 'simple' : variant.toString()
+        tunnel: tunnel === undefined || tunnel === null ? '' : tunnel.toString()
       };
     }
     return out;

@@ -112,6 +112,9 @@
         // the page itself is ets/form/WgCard.ets. A card is not a window: it
         // renders the snapshot the VPN extension publishes, and its switch asks
         // the app to flip the tunnel through a "call" action (see WgCard.ets).
+        // One ability, one form entry: the store's check allows a single
+        // isDefault card in the whole package, so the 1x2 cannot live in a
+        // provider of its own just to have a description of its own.
         "name": "WgCardAbility",
         "srcEntry": "./ets/form/WgCardAbility.ets",
         "description": "$string:card_extension_desc",
@@ -120,24 +123,6 @@
           {
             "name": "ohos.extension.form",
             "resource": "$profile:wg_card"
-          }
-        ]
-      },
-      {
-        // The same page, offered as a second card rather than as a setting: the
-        // launcher lists every form entry of a bundle, so "the 1x2 with the
-        // counters" sits next to the plain one in the picker and placing either
-        // leaves the other alone. Only the 1x2 size is declared -- the counters
-        // have nowhere to go in the other two, and those are already served by
-        // the entry above.
-        "name": "WgCardTrafficAbility",
-        "srcEntry": "./ets/form/WgCardTrafficAbility.ets",
-        "description": "$string:card_extension_desc",
-        "type": "form",
-        "metadata": [
-          {
-            "name": "ohos.extension.form",
-            "resource": "$profile:wg_card_traffic"
           }
         ]
       }

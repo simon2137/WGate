@@ -36,19 +36,6 @@ const TAG: string = 'WgCard';
 const SIZE_LOOKUP_MS: number = 1500;
 
 export default class WgCardAbility extends FormExtensionAbility {
-  /**
-   * Which face of the card this provider builds.
-   *
-   * The base class is the plain card; `WgCardTrafficAbility` overrides it with
-   * the 1x2 that carries the counters. The launcher treats each form entry as a
-   * card of its own, so the two are offered side by side in the picker instead of
-   * being a setting nobody finds, and everything else (size hand-off, registry,
-   * refresh) is shared here.
-   */
-  protected variant(): string {
-    return 'simple';
-  }
-
   /** Called by the launcher when a card is placed on the desktop. */
   onAddForm(want: Want): formBindingData.FormBindingData {
     // The shared state has to be ready before anything is recorded. `CardRegistry`
@@ -61,17 +48,12 @@ export default class WgCardAbility extends FormExtensionAbility {
     const dimension: number = Number.parseInt(
       WgCardAbility.value(want, formInfo.FormParam.DIMENSION_KEY), 10);
     const size: string = CardData.sizeOf(Number.isNaN(dimension) ? 2 : dimension);
-    // The variant is what a push from the app process needs to know: the
-    // launcher's id is all that process gets, and it cannot ask which ability
-    // built the card.
-    CardRegistry.put(formId, size, this.variant());
-    hilog.info(DOMAIN, TAG, `add form ${formId} as ${size} (${this.variant()})`);
-    // Which face a card was placed with is the one fact a later report needs and
-    // the trace cannot otherwise answer: the two providers paint the same page.
-    Diag.write(`card: ${formId} added as ${size} (${this.variant()})`);
+    CardRegistry.put(formId, size);
+    hilog.info(DOMAIN, TAG, `add form ${formId} as ${size}`);
+    Diag.write(`card: ${formId} added as ${size}`);
     const data: Record<string, Object> =
       CardData.build(this.context, size, this.context.config.colorMode,
-        CardRegistry.tunnelOf(formId), this.variant());
+        CardRegistry.tunnelOf(formId));
     CardRefresh.nextTick(formId, data);
     return formBindingData.createFormBindingData(data);
   }
@@ -131,7 +113,7 @@ export default class WgCardAbility extends FormExtensionAbility {
 
   private render(formId: string, size: string): void {
     const data: Record<string, Object> = CardData.build(this.context, size,
-      this.context.config.colorMode, CardRegistry.tunnelOf(formId), this.variant());
+      this.context.config.colorMode, CardRegistry.tunnelOf(formId));
     formProvider.updateForm(formId, formBindingData.createFormBindingData(data))
       .catch((err: BusinessError) => {
         hilog.warn(DOMAIN, TAG, `update form ${formId} failed: ${err.code}`);

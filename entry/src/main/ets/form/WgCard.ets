@@ -17,7 +17,6 @@ let storage: LocalStorage = new LocalStorage();
 @Component
 struct WgCard {
   @LocalStorageProp('layout') cardSize: string = '2x2';
-  @LocalStorageProp('variant') variant: string = 'simple';
   @LocalStorageProp('dark') dark: boolean = true;
   @LocalStorageProp('state') state: string = 'down';
   @LocalStorageProp('name') name: string = '';
@@ -444,39 +443,6 @@ struct WgCard {
   }
 
   /**
-   * The plain 1x2 pill: the state word and the switch, nothing else.
-   *
-   * Two providers place 1x2 cards (`WgCardAbility` and `WgCardTrafficAbility`),
-   * so this layout is not a stepping stone towards the traffic one -- it stays
-   * as it always was, and a desktop that already has one keeps it. The right
-   * margin is the one addition, for the same reason the traffic pill has one: a
-   * long state word ("Connected") was reaching into the switch's halo, and the
-   * reserved 8 vp is invisible while the word is short.
-   */
-  @Builder
-  private compact() {
-    Row() {
-      this.dot(8)
-      Text(this.stateText)
-        .fontSize(12)
-        .fontColor(this.stateColor())
-        .margin({ left: 7, right: 8 })
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .flexShrink(1)
-        .onClick(() => {
-          this.openApp();
-        })
-      Blank()
-      this.powerButton(32)
-    }
-    .width('100%')
-    .height('100%')
-    .padding({ left: 10, right: 10 })
-    .alignItems(VerticalAlign.Center)
-  }
-
-  /**
    * The traffic 1x2 pill: the state word with the two counters under it.
    *
    * The dot belongs to the state row, not to the card: it marks *that* word, and
@@ -669,10 +635,8 @@ struct WgCard {
       Column() {
         if (this.state === 'empty') {
           this.empty()
-        } else if (this.cardSize === '1x2' && this.variant === 'traffic') {
-          this.compactTraffic()
         } else if (this.cardSize === '1x2') {
-          this.compact()
+          this.compactTraffic()
         } else if (this.cardSize === '2x4') {
           this.wide()
         } else {

@@ -733,9 +733,8 @@ Three limits are worth stating, because they are the platform's and not choices:
 
 ### The desktop card
 
-The card is a form: two sizes (`2*2`, `2*4`) declared in
-`resources/base/profile/wg_card.json` — the `1*2` is its own entry, the traffic
-card described below — and one ArkTS page (`ets/form/WgCard.ets`)
+The card is a form: three sizes (`1*2`, `2*2`, `2*4`) declared in
+`resources/base/profile/wg_card.json`, and one ArkTS page (`ets/form/WgCard.ets`)
 that reads `layout` out of its binding data and paints the compact, square or wide
 arrangement. A card runs a stripped runtime, so the page has no catalogue, no store
 and no engine of its own: every word and number arrives from `CardData`, built in
@@ -748,20 +747,18 @@ whichever process asks.
 | Switch | `postCardAction({action:'call', method:'cardToggle'})`, so the tap starts the ability without a window; the rest of the card is a `router` action |
 | Pinning | Long press → Edit opens `pages/CardConfig`, which writes the tunnel id through `CardRegistry` |
 
-Two faces of the 1x2 exist, and only the traffic one is offered. `wg_card_traffic`
-puts `↓ 1.2M ↑ 340K` on a second line in compact units (`CardData.shortBytes` —
-one decimal below ten, none above it, the same letters `formatBytes` uses); the
-plain face — the state word and the switch, nothing else — is no longer reachable
-from the picker, since 1.0.6 keeps a single 1x2, but the renderer still draws it
-for a card placed before that: the launcher can keep a placed card after its entry
-stops declaring the size, and a card that cannot be re-added should not lose its
-layout. It is a separate form entry (`WgCardTrafficAbility` → `wg_card_traffic`)
-rather than a setting, because a form entry is what the picker lists.
-`WgCardTrafficAbility` only overrides `variant()`, so the size hand-off, the
-registry and the refresh stay in one place. Which face a card has is written into
-`card_forms.json` (`variant`) — the app process that pushes after a switch gets
-only the launcher's form id and would otherwise paint the plain 1x2 over the
-traffic one.
+The 1x2 is the traffic pill: the state word on the first line with the dot that
+marks it, `↓ 1.2M ↑ 340K` under it in compact units (`CardData.shortBytes` --
+one decimal below ten, none above it, the same letters `formatBytes` uses). There
+is one 1x2 card, not a choice of two: an earlier build offered a second, plain
+1x2 from its own form entry, and the store's compatibility check charges for
+that in two ways. It warns when an upgrade changes the sizes a card offers, and
+it allows exactly **one** `isDefault: true` in the whole package, so a second
+form entry could not be the default of its own provider without failing the
+check and leaving the first one not the default either. The 1x2 therefore lives
+in `wg_card` with the other two sizes, and the plain face is gone: a card placed
+before 1.0.6 keeps its 1x2 grid cell and is painted by the same builder, so old
+cards do not break, they simply look like the card does now.
 
 Three rules keep the card honest. The first two came from a 2x4 card that showed
 "正在连接" with its switch in the bottom-right corner; the third and the answered
