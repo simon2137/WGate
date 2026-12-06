@@ -858,6 +858,7 @@ struct Home {
           .width('100%')
           .padding({ left: ROW_PAD_H, right: ROW_PAD_H, bottom: 24 })
         }
+        .edgeEffect(EdgeEffect.Spring)
         .layoutWeight(1)
         .scrollBar(BarState.Off)
         .align(Alignment.Top)
@@ -900,6 +901,7 @@ struct Home {
           .width('100%')
           .padding(12)
       }
+      .edgeEffect(EdgeEffect.Spring)
       .layoutWeight(1)
       .backgroundColor(Palette.SURFACE)
       .borderRadius(8)
@@ -967,6 +969,7 @@ struct Home {
         }
         .width('100%')
       }
+      .edgeEffect(EdgeEffect.Spring)
       .layoutWeight(1)
       .scrollBar(BarState.Off)
       .align(Alignment.Top)

@@ -200,6 +200,7 @@ struct Logs {
         .width('100%')
         .padding({ bottom: 24 })
       }
+      .edgeEffect(EdgeEffect.Spring)
       .layoutWeight(1)
       .scrollBar(BarState.Off)
       .align(Alignment.Top)

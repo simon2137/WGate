@@ -136,6 +136,7 @@ struct Language {
         }
         .width('100%')
       }
+      .edgeEffect(EdgeEffect.Spring)
       .layoutWeight(1)
       .scrollBar(BarState.Off)
       .align(Alignment.Top)

@@ -293,6 +293,7 @@ struct TunnelConfig {
           .padding({ left: ROW_PAD_H, right: ROW_PAD_H, bottom: BAR_SPACE })
           .alignItems(HorizontalAlign.Start)
         }
+        .edgeEffect(EdgeEffect.Spring)
         .layoutWeight(1)
         .scrollBar(BarState.Off)
         .align(Alignment.Top)

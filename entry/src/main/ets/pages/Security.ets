@@ -139,6 +139,7 @@ struct Security {
         .width('100%')
         .padding({ bottom: BAR_SPACE })
       }
+      .edgeEffect(EdgeEffect.Spring)
       .layoutWeight(1)
       .scrollBar(BarState.Off)
       .align(Alignment.Top)

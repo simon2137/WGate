@@ -1078,6 +1078,7 @@ export struct TunnelsView {
         }
         .width('100%')
       }
+      .edgeEffect(EdgeEffect.Spring)
       .width('100%')
       .constraintSize({ maxHeight: 320 })
       .scrollBar(BarState.Off)

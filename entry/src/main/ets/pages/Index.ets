@@ -1645,6 +1645,7 @@ struct Index {
         bottom: inline ? 0 : 24
       })
     }
+    .edgeEffect(EdgeEffect.Spring)
     .scrollBar(BarState.Off)
     .height(inline ? '100%' : '90%')
   }
@@ -1671,6 +1672,7 @@ struct Index {
       .padding({ top: 4, bottom: 24 })
       .width('100%')
     }
+    .edgeEffect(EdgeEffect.Spring)
     .scrollBar(BarState.Off)
     .layoutWeight(1)
     .height('100%')
@@ -1778,6 +1780,7 @@ struct Index {
             .textAlign(TextAlign.Start)
             .width('100%')
         }
+        .edgeEffect(EdgeEffect.Spring)
         .width('100%')
         .height(140)
         .align(Alignment.TopStart)
@@ -1795,6 +1798,7 @@ struct Index {
           .textAlign(TextAlign.Start)
           .width('100%')
       }
+      .edgeEffect(EdgeEffect.Spring)
       .width('100%')
       .layoutWeight(1)
       .align(Alignment.TopStart)
@@ -1901,6 +1905,7 @@ struct Index {
         }
         .width('100%')
       }
+      .edgeEffect(EdgeEffect.Spring)
       .layoutWeight(1)
       .align(Alignment.TopStart)
       .scrollBar(BarState.Off)
