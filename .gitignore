@@ -54,6 +54,9 @@ todo/
 # sample configuration, none of which belongs in a public repository. The copy
 # that goes to the reviewer is the docx in docs/, handed over directly.
 docs/REVIEW.md
+# the same material as a document, plus a live test peer whose private key is
+# in it; handed to the reviewer out of band and never published
+docs/*审核测试流程.docx
 
 # release signing material (never commit)
 signing/
