@@ -57,6 +57,9 @@ docs/REVIEW.md
 # the same material as a document, plus a live test peer whose private key is
 # in it; handed to the reviewer out of band and never published
 docs/*审核测试流程.docx
+# the release notes are pasted into the store listing by hand, one language at a
+# time; they are kept beside the build rather than published with the source
+docs/release-*.md
 
 # release signing material (never commit)
 signing/
