@@ -163,4 +163,4 @@ python tools\check_icon.py --preview   # 按上架检查的口径核对，并画
 
 工程实现、平台限制、每个设计决定的来龙去脉，都写在 [docs/ENGINEERING.md](docs/ENGINEERING.md) 里。
 
-上架审核相关的说明（申请的权限、`backgroundModes` 里那项 `taskKeeping` 为什么只在 PC 上用、审核复现步骤）在 [docs/REVIEW.md](docs/REVIEW.md)。
+应用申请的权限、每项权限的用途，以及通知授权的行为，见 [docs/ENGINEERING.md](docs/ENGINEERING.md) 的「Permissions」一节和 `entry/src/main/module.json5`。

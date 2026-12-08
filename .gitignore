@@ -50,6 +50,11 @@ todo/
 /*.jpeg
 /*.png
 
+# store-review notes: they name the permissions, the consent dialogs and a
+# sample configuration, none of which belongs in a public repository. The copy
+# that goes to the reviewer is the docx in docs/, handed over directly.
+docs/REVIEW.md
+
 # release signing material (never commit)
 signing/
 *.p12
