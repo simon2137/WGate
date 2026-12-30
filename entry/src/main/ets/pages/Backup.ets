@@ -72,10 +72,13 @@ struct Backup {
       if (uris.length === 0) {
         return;
       }
-      const file = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
-      fileIo.writeSync(file.fd, this.envelope());
-      fileIo.closeSync(file);
-      const size: number = fileIo.statSync(uris[0]).size;
+      const file: fileIo.File = await fileIo.open(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
+      try {
+        await fileIo.write(file.fd, this.envelope());
+      } finally {
+        await fileIo.close(file);
+      }
+      const size: number = (await fileIo.stat(uris[0])).size;
       Diag.write(`backup written to ${uris[0]} (${size} bytes)`);
       this.flash(Tr.tf('Exported %1$s tunnel(s)', this.count.toString()));
     } catch (err) {
