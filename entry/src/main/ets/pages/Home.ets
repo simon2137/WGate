@@ -341,16 +341,16 @@ struct Home {
   }
 
   /** A picked document, read as UTF-8 text. */
-  private readPickedText(path: string): string {
-    const file = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY);
+  private async readPickedText(path: string): Promise<string> {
+    const file: fileIo.File = await fileIo.open(path, fileIo.OpenMode.READ_ONLY);
     try {
-      const info = fileIo.statSync(file.fd);
-      const buffer = new ArrayBuffer(info.size > 0 ? info.size : 4096);
-      const read = fileIo.readSync(file.fd, buffer);
+      const info: fileIo.Stat = await fileIo.stat(file.fd);
+      const buffer: ArrayBuffer = new ArrayBuffer(info.size > 0 ? info.size : 4096);
+      const read: number = await fileIo.read(file.fd, buffer);
       const decoder = util.TextDecoder.create('utf-8');
       return decoder.decodeToString(new Uint8Array(buffer, 0, read));
     } finally {
-      fileIo.closeSync(file);
+      await fileIo.close(file);
     }
   }
 
@@ -380,7 +380,7 @@ struct Home {
         return;
       }
       const result: Imported | null =
-        this.storeImported(this.readPickedText(uri), Tr.t('Imported configuration'));
+        this.storeImported(await this.readPickedText(uri), Tr.t('Imported configuration'));
       if (result === null) {
         this.reload();
         this.flash(Tr.t('That file is not a WireGuard configuration'));
@@ -408,29 +408,20 @@ struct Home {
     const context = getContext(this) as common.UIAbilityContext;
     const work: string = `${context.cacheDir}/import-${Date.now()}`;
     const out: string = `${work}/out`;
-    fileIo.mkdirSync(work);
-    // `decompressFile` extracts into an existing directory; it rejects a path it
-    // would have to create (`900002: destination path is not an existing
-    // directory`), which is what kept every zip import failing on this platform.
-    fileIo.mkdirSync(out);
+    await fileIo.mkdir(work);
     try {
-      // The picker hands over a `file://docs/...` URI that only the descriptor it
-      // granted may open. `copyFileSync` resolves the URI as a path and fails with
-      // ENOENT (`import: file failed: No such file or directory`), so the archive
-      // is copied through its own descriptor.
-      const source = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY);
+      // decompressFile requires an existing destination directory.
+      await fileIo.mkdir(out);
+      // The picker grants access through a descriptor. Passing the document URI
+      // directly to copyFile would resolve it as a path and fail with ENOENT.
+      const archive: string = `${work}/bundle.zip`;
+      const source: fileIo.File = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
       try {
-        const stat = fileIo.statSync(source.fd);
-        const buffer = new ArrayBuffer(stat.size);
-        const read: number = fileIo.readSync(source.fd, buffer);
-        const target = fileIo.openSync(`${work}/bundle.zip`,
-          fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
-        fileIo.writeSync(target.fd, buffer.slice(0, read));
-        fileIo.closeSync(target);
+        await fileIo.copyFile(source.fd, archive);
       } finally {
-        fileIo.closeSync(source);
+        await fileIo.close(source);
       }
-      await zlib.decompressFile(`${work}/bundle.zip`, out);
+      await zlib.decompressFile(archive, out);
       // Collect first, import after. The archive's order is whatever the zip tool
       // wrote — `tunnels-5.zip` stores e,d,c,b,a — and naming five tunnels in an
       // order nobody can predict is impossible to follow, so the file order is
@@ -439,10 +430,10 @@ struct Home {
       const paths: string[] = [];
       while (folders.length > 0) {
         const folder: string = folders.pop() as string;
-        const names: string[] = fileIo.listFileSync(folder);
+        const names: string[] = await fileIo.listFile(folder);
         for (let i = 0; i < names.length; i++) {
           const path: string = `${folder}/${names[i]}`;
-          if (fileIo.statSync(path).isDirectory()) {
+          if ((await fileIo.stat(path)).isDirectory()) {
             folders.push(path);
           } else if (Home.isConfiguration(names[i])) {
             paths.push(path);
@@ -453,7 +444,7 @@ struct Home {
       let count: number = 0;
       for (let i = 0; i < paths.length; i++) {
         const result: Imported | null =
-          this.storeImported(this.readPickedText(paths[i]), Tr.t('Imported configuration'));
+          this.storeImported(await this.readPickedText(paths[i]), Tr.t('Imported configuration'));
         if (result === null) {
           continue;
         }
@@ -467,7 +458,7 @@ struct Home {
       return count;
     } finally {
       try {
-        fileIo.rmdirSync(work);
+        await fileIo.rmdir(work);
       } catch (e) {
         Diag.write(`import: cache cleanup failed: ${e}`);
       }
